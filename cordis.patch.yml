@@ -1,0 +1,4 @@
+- insert:
+    - id: deep-read-workbench
+      name: 'dsh-deep-read-workbench'
+      config: {}

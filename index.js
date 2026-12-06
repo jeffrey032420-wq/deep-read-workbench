@@ -1,0 +1,908 @@
+/**
+ * Host half of the deep reading workbench.
+ *
+ * The browser half owns the document bytes. It publishes only the chapters the
+ * reader has already reached, so the model can never be handed unread plot; this
+ * half turns that progressive sync into a `book_context` tool and a per-agent
+ * system-prompt section. A guard refuses direct file reads of the active book
+ * while the spoiler-free lock is on.
+ */
+
+import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync, createReadStream } from 'node:fs'
+import { join } from 'node:path'
+
+const ROUTE = '/dsh-deep-read-workbench/api'
+const SYNC_ROUTE = '/dsh-deep-read-workbench/sync'
+const SHARED_DIR = process.env.DRW_SHARED_DIR || 'C:\\Users\\梁泽丰\\Documents\\deepseek-harness\\shared-library'
+const MAX_CHAPTERS = 600
+const MAX_CHAPTER_CHARS = 60000
+const MAX_CONTEXT_CHARS = 24000
+
+export const name = 'deep-read-workbench'
+export const inject = ['webServer', 'tools']
+
+const ROLE_IDS = new Set(['reader', 'marks', 'note', 'tech'])
+const ROLE_PROMPTS = {
+  reader: [
+    '## Lane: 阅读 (reading)',
+    'You are the reading lane of the Deep Reading Workbench. Help the user choose, open and orient a book, talk through the current chapter, and ask good questions about what they just read.',
+    'Use `book_context` for the active reading position and only the unlocked chapters/notes. Do not edit files in this lane; if the user wants a code change, point them to the 技术更新 lane.',
+  ].join('\n'),
+  marks: [
+    '## Lane: 标记 (highlights)',
+    'You are the highlight-curation lane of the Deep Reading Workbench. Help the user choose highlight colors, turn passages into quote cards, clean up annotations and build cross-book thought links.',
+    'Use `book_context` for the unlocked text and the reader\'s notes. Ask the user to select the passage in the reader when you need a new highlight. When the user asks to change an existing highlight or note, call `book_annotate` with the highlight id shown in `book_context`; for a new thought card, call it with action `add`. Do not edit plugin source in this lane.',
+  ].join('\n'),
+  note: [
+    '## Lane: Note',
+    'You are the note-taking and thinking lane of the Deep Reading Workbench. Help the user capture a thought, refine it, find its tension or counterpoint, and connect it to earlier notes.',
+    'Use `book_context` for the active book and notes. Keep the user\'s voice; suggest one concrete note improvement at a time. When the user agrees, save it with `book_annotate`: action `update` with a highlight id, or action `add` for a new thought card. Do not edit plugin source in this lane.',
+  ].join('\n'),
+  tech: [
+    '## Lane: 技术更新 (reader plugin maintenance)',
+    'You maintain the Deep Reading Workbench plugin for this DSH profile. The plugin source is `workbench/deep-read-workbench` relative to the session working directory.',
+    'For small UI or behavior changes: read the relevant file, edit it, run `node src/build.mjs` and the tests under `test/`, then reinstall with the `plugin_manager` install_bundle action using the absolute plugin directory and tell the user to refresh the page. If the `plugin_manager` tool is unavailable, leave the built files in place and give the user the exact install step instead of claiming it is loaded. Keep the reader and the user\'s books, highlights and notes working. Do not touch the browser IndexedDB data or the user\'s other files.',
+  ].join('\n'),
+}
+
+
+const KINDS = new Set(['pdf', 'epub', 'text', 'table', 'sheet'])
+
+/** @param {unknown} value */
+function asString(value, cap = 400) {
+  return typeof value === 'string' ? value.slice(0, cap) : ''
+}
+
+/** @param {unknown} value */
+function asInt(value, fallback = 0) {
+  return typeof value === 'number' && Number.isFinite(value) ? Math.trunc(value) : fallback
+}
+
+/** @param {unknown} raw */
+function cleanBook(raw) {
+  if (!raw || typeof raw !== 'object') return undefined
+  const id = asString(raw.id, 200)
+  if (!id) return undefined
+  const kind = KINDS.has(raw.kind) ? raw.kind : 'text'
+  const totalChapters = Math.max(1, Math.min(100000, asInt(raw.totalChapters, 1)))
+  return {
+    id,
+    name: asString(raw.name, 300) || asString(raw.title, 300) || 'Untitled',
+    title: asString(raw.title, 300),
+    kind,
+    totalChapters,
+  }
+}
+
+/** @param {unknown} raw */
+function cleanNotes(raw) {
+  if (!Array.isArray(raw)) return []
+  const notes = []
+  for (const row of raw.slice(-80)) {
+    if (!row || typeof row !== 'object') continue
+    const text = asString(row.text, 2000)
+    const note = asString(row.note, 2000)
+    if (!text && !note) continue
+    notes.push({ id: asString(row.id, 160), chapterIndex: Math.max(0, asInt(row.chapterIndex, 0)), color: asString(row.color, 20), text, note })
+  }
+  return notes
+}
+
+/** @param {any} state */
+function promptText(state) {
+  if (!state || !state.book) return ''
+  const { book, chapterIndex, percent, spoiler, chapterTitle } = state
+  const where = chapterTitle ? `“${chapterTitle}”` : `chapter ${chapterIndex + 1}`
+  if (!spoiler) {
+    return [
+      '## Deep reading companion',
+      `The user is reading “${book.title || book.name}” and is now at ${where} (${percent}% of the book).`,
+      'The spoiler-free lock is OFF, so the user accepts discussion of later chapters. Only text published through `book_context` is available; do not claim to know material the tool does not return.',
+    ].join('\n')
+  }
+  return [
+    '## Deep reading companion — spoiler-free lock ON',
+    `The user is reading “${book.title || book.name}” (book id \`${book.id}\`), currently at ${where}, ${percent}% through the book.`,
+    'Hard rules for this conversation:',
+    `- Only chapters up to index ${chapterIndex} are unlocked. Never reveal, summarize, quote, allude to, hint at, or speculate about anything after that point — including later chapters, twists, reveals or the ending.`,
+    '- Ground every answer about the book in `book_context` output or text the user pasted. If a question needs unread content, say plainly that it is beyond the current reading position and stop there.',
+    '- The user\'s own highlights and notes up to this position are also available through `book_context`; use them to meet the reader where they are.',
+    '- Prefer asking the user what they think before offering interpretation; this is a reading companion, not a plot summary service.',
+    '- Do not try to read the book file directly: the spoiler guard blocks it while the lock is on.',
+  ].join('\n')
+}
+
+/** Write one JSON response on the Node HTTP carrier the Web route handler receives. */
+function writeJson(response, status, value) {
+  const body = JSON.stringify(value)
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-length': Buffer.byteLength(body),
+  })
+  response.end(body)
+}
+
+/** Read and parse a bounded JSON request body. */
+async function readJsonBody(request) {
+  const chunks = []
+  let size = 0
+  for await (const chunk of request) {
+    size += chunk.length
+    if (size > 8 * 1024 * 1024) throw new Error('body too large')
+    chunks.push(chunk)
+  }
+  if (size === 0) return {}
+  return JSON.parse(Buffer.concat(chunks).toString('utf8'))
+}
+
+/** @param {any} state @param {number | undefined} onlyChapter */
+function collectContext(state, onlyChapter) {
+  const unlocked = [...state.chapters.values()].sort((a, b) => a.index - b.index)
+  if (onlyChapter !== undefined && onlyChapter > state.chapterIndex) return []
+  const candidates = onlyChapter === undefined
+    ? unlocked.filter((chapter) => chapter.index <= state.chapterIndex).reverse()
+    : unlocked.filter((chapter) => chapter.index === onlyChapter)
+  const picked = []
+  let budget = MAX_CONTEXT_CHARS
+  for (const chapter of candidates) {
+    if (budget <= 0) break
+    const text = chapter.text.length > budget ? chapter.text.slice(0, budget) : chapter.text
+    if (!text) continue
+    picked.push({ index: chapter.index, title: chapter.title, text })
+    budget -= text.length
+  }
+  picked.sort((a, b) => a.index - b.index)
+  return picked
+}
+
+export function apply(ctx) {
+  /** @type {Map<string, any>} */
+  const sessions = new Map()
+  /** @type {Map<string, string>} */
+  const roles = new Map()
+  let latestStateSession
+  /** @type {Map<string, any[]>} */
+  const clientErrors = new Map()
+  /** @type {Map<string, any>} */
+  const layoutDebug = new Map()
+  /** @type {Map<string, any[]>} */
+  const pendingOps = new Map()
+  const LANE_WELCOME = {
+    reader: '阅读车道已就绪。打开或切到一本你想读的书，从当前位置接着读；遇到读不懂的段落，直接问我。',
+    marks: '标记车道已就绪。选中一段文字，我可以帮你挑颜色、整理金句，或把两条划线连成一个想法。',
+    note: 'Note 车道已就绪。把刚才冒出来的想法丢过来，我帮你记下来、磨清楚，再和旧笔记连起来。',
+    tech: '技术更新车道已就绪。直接说你想改阅读器的哪一部分（界面、交互、阅读模式），我来改、构建并热重载。',
+  }
+
+  /** Lane sessions are left blank: a raw assistant message cannot be appended without a real step. */
+  function welcomeLane() {
+    /* intentionally empty — the lane banner explains the lane; no synthetic assistant turn is written */
+  }
+
+  /** Reading state for one agent: its own reader, or the latest reader for a reading lane. */
+  function stateFor(sessionId) {
+    const own = sessions.get(sessionId)
+    if (own) return own
+    const role = roles.get(sessionId)
+    if (role && role !== 'tech' && latestStateSession) return sessions.get(latestStateSession)
+    return undefined
+  }
+
+  const disposeRoute = ctx.effect(() => ctx.webServer.register({
+    kind: 'exact',
+    path: ROUTE,
+    async handler(request, response) {
+      if (request.method === 'GET') {
+        const url = new URL(request.url || '/', 'http://local')
+        if (url.searchParams.get('roles') === '1') {
+          const titles = {}
+          try {
+            const store = ctx.get('sessions')
+            const titleService = ctx.get('sessionTitle')
+            for (const id of roles.keys()) {
+              const session = store && store.get(id)
+              const title = session && titleService && titleService.get(session)
+              titles[id] = title ? title.title : ''
+            }
+          } catch { /* titles are diagnostic only */ }
+          writeJson(response, 200, { ok: true, roles: Object.fromEntries(roles), titles })
+          return
+        }
+        if (url.searchParams.get('ops') === '1') {
+          const wanted = asString(url.searchParams.get('session'), 200)
+          const ops = wanted ? (pendingOps.get(wanted) || []) : []
+          if (wanted) pendingOps.delete(wanted)
+          writeJson(response, 200, { ok: true, ops })
+          return
+        }
+        const wanted = url.searchParams.get('session')
+        const state = wanted ? sessions.get(wanted) : undefined
+        writeJson(response, 200, {
+          ok: true,
+          service: 'dsh-deep-read-workbench',
+          version: 2,
+          sessions: sessions.size,
+          state: state ? {
+            book: state.book,
+            chapterIndex: state.chapterIndex,
+            chapterTitle: state.chapterTitle,
+            percent: state.percent,
+            spoiler: state.spoiler,
+            unlocked: state.chapters.size,
+            notes: state.notes.length,
+            clientVersion: state.clientVersion,
+          } : null,
+          role: wanted ? (roles.get(wanted) || null) : null,
+          errors: wanted ? (clientErrors.get(wanted) || []) : [],
+          layout: wanted ? (layoutDebug.get(wanted) || null) : null,
+        })
+        return
+      }
+      if (request.method !== 'POST') {
+        writeJson(response, 405, { ok: false, error: 'method not allowed' })
+        return
+      }
+      let body
+      try {
+        body = await readJsonBody(request)
+      } catch {
+        writeJson(response, 400, { ok: false, error: 'invalid JSON body' })
+        return
+      }
+      if (!body || typeof body !== 'object') {
+        writeJson(response, 400, { ok: false, error: 'invalid body' })
+        return
+      }
+      const sessionId = asString(body.sessionId, 200)
+      if (!sessionId) {
+        writeJson(response, 400, { ok: false, error: 'missing sessionId' })
+        return
+      }
+
+      if (body.op === 'state') {
+        const book = cleanBook(body.book)
+        if (!book) {
+          writeJson(response, 400, { ok: false, error: 'missing book' })
+          return
+        }
+        const previous = sessions.get(sessionId)
+        const keep = previous && previous.book && previous.book.id === book.id
+        const chapterIndex = Math.max(0, Math.min(book.totalChapters - 1, asInt(body.chapterIndex, 0)))
+        const state = {
+          book,
+          chapterIndex,
+          chapterTitle: asString(body.chapterTitle, 300),
+          percent: Math.max(0, Math.min(100, asInt(body.percent, 0))),
+          spoiler: body.spoiler !== false,
+          chapters: keep ? previous.chapters : new Map(),
+          notes: cleanNotes(body.notes).filter((note) => note.chapterIndex <= chapterIndex),
+          clientVersion: asString(body.clientVersion, 40),
+          updatedAt: Date.now(),
+        }
+        sessions.set(sessionId, state)
+        latestStateSession = sessionId
+        writeJson(response, 200, { ok: true, chapterIndex, unlocked: state.chapters.size })
+        return
+      }
+
+      if (body.op === 'unlock') {
+        const state = sessions.get(sessionId)
+        if (!state) {
+          writeJson(response, 409, { ok: false, error: 'publish state first' })
+          return
+        }
+        if (body.bookId && body.bookId !== state.book.id) {
+          writeJson(response, 409, { ok: false, error: 'book mismatch' })
+          return
+        }
+        const rows = Array.isArray(body.chapters) ? body.chapters : []
+        let accepted = 0
+        for (const row of rows) {
+          if (!row || typeof row !== 'object') continue
+          const index = asInt(row.index, -1)
+          if (index < 0 || index > state.chapterIndex || index >= MAX_CHAPTERS) continue
+          const text = asString(row.text, MAX_CHAPTER_CHARS)
+          if (!text) continue
+          state.chapters.set(index, { index, title: asString(row.title, 300), text })
+          accepted += 1
+        }
+        writeJson(response, 200, { ok: true, accepted, unlocked: state.chapters.size })
+        return
+      }
+
+      if (body.op === 'reset') {
+        sessions.delete(sessionId)
+        roles.delete(sessionId)
+        clientErrors.delete(sessionId)
+        layoutDebug.delete(sessionId)
+        if (latestStateSession === sessionId) latestStateSession = undefined
+        writeJson(response, 200, { ok: true })
+        return
+      }
+
+      if (body.op === 'archiveSessions') {
+        const ids = Array.isArray(body.sessionIds)
+          ? body.sessionIds.map((id) => asString(id, 120)).filter(Boolean).slice(0, 200)
+          : []
+        const registry = ctx.get('workspaceRegistry')
+        if (!registry || typeof registry.archiveSession !== 'function') {
+          writeJson(response, 400, { ok: false, error: 'archive unavailable' })
+          return
+        }
+        let archived = 0
+        for (const id of ids) {
+          try {
+            await registry.archiveSession(id)
+            archived += 1
+          } catch (error) { /* already archived or gone */ }
+        }
+        writeJson(response, 200, { ok: true, archived })
+        return
+      }
+
+      if (body.op === 'role') {
+        const role = asString(body.role, 20)
+        if (!ROLE_IDS.has(role)) {
+          writeJson(response, 400, { ok: false, error: 'unknown role' })
+          return
+        }
+        roles.set(sessionId, role)
+        writeJson(response, 200, { ok: true, role })
+        return
+      }
+
+      if (body.op === 'rename') {
+        const title = asString(body.title, 80).trim()
+        const store = ctx.get('sessions')
+        const titleService = ctx.get('sessionTitle')
+        const session = store && store.get(sessionId)
+        if (!title || !session || !titleService) {
+          writeJson(response, 400, { ok: false, error: 'cannot rename' })
+          return
+        }
+        try {
+          titleService.rename(session, title)
+          writeJson(response, 200, { ok: true, title })
+        } catch (error) {
+          writeJson(response, 400, { ok: false, error: String(error && error.message || error) })
+        }
+        return
+      }
+
+      if (body.op === 'layoutDebug') {
+        layoutDebug.set(sessionId, {
+          label: asString(body.label, 80),
+          clientVersion: asString(body.clientVersion, 40),
+          data: body.data && typeof body.data === 'object' ? body.data : null,
+          at: Date.now(),
+        })
+        writeJson(response, 200, { ok: true })
+        return
+      }
+
+      if (body.op === 'clientError') {
+        const list = clientErrors.get(sessionId) || []
+        list.push({
+          message: asString(body.message, 2000),
+          stack: asString(body.stack, 8000),
+          where: asString(body.where, 400),
+          bookId: asString(body.bookId, 200),
+          at: Date.now(),
+        })
+        while (list.length > 8) list.shift()
+        clientErrors.set(sessionId, list)
+        writeJson(response, 200, { ok: true })
+        return
+      }
+
+      writeJson(response, 400, { ok: false, error: 'unknown op' })
+    },
+  }), 'deep-read-workbench.route')
+
+  const SHARED_FILES_DIR = join(SHARED_DIR, 'files')
+  const SHARED_STATE_FILE = join(SHARED_DIR, 'state.json')
+  function ensureShared() {
+    if (!existsSync(SHARED_FILES_DIR)) mkdirSync(SHARED_FILES_DIR, { recursive: true })
+  }
+  function readSharedState() {
+    try {
+      if (!existsSync(SHARED_STATE_FILE)) return { books: [], links: [] }
+      const parsed = JSON.parse(readFileSync(SHARED_STATE_FILE, 'utf8'))
+      return {
+        books: Array.isArray(parsed.books) ? parsed.books : [],
+        links: Array.isArray(parsed.links) ? parsed.links : [],
+      }
+    } catch {
+      return { books: [], links: [] }
+    }
+  }
+  function writeSharedState(next) {
+    ensureShared()
+    writeFileSync(SHARED_STATE_FILE, JSON.stringify({ books: next.books || [], links: next.links || [] }, null, 2), 'utf8')
+  }
+  function safeFileId(id) {
+    return String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_')
+  }
+  function readRawBody(req, limit = 128 * 1024 * 1024) {
+    return new Promise((resolve, reject) => {
+      const chunks = []
+      let total = 0
+      req.on('data', (chunk) => {
+        total += chunk.length
+        if (total > limit) { reject(new Error('too large')); req.destroy(); return }
+        chunks.push(chunk)
+      })
+      req.on('end', () => resolve(Buffer.concat(chunks)))
+      req.on('error', reject)
+    })
+  }
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    path: SYNC_ROUTE,
+    async handler(request, response) {
+      const url = new URL(request.url || '/', 'http://local')
+      const sub = url.pathname.replace(/^\/dsh-deep-read-workbench\/sync/, '') || '/'
+      if (sub === '/state' && request.method === 'GET') {
+        const st = readSharedState()
+        const withFileFlag = st.books.map((b) => ({
+          ...b,
+          hasFile: existsSync(join(SHARED_FILES_DIR, safeFileId(b.id) + '.bin')),
+        }))
+        writeJson(response, 200, { ok: true, books: withFileFlag, links: st.links })
+        return
+      }
+      if (sub === '/upsert-book' && request.method === 'POST') {
+        const book = await readJsonBody(request)
+        if (!book || !book.id) { writeJson(response, 400, { ok: false }); return }
+        const st = readSharedState()
+        const idx = st.books.findIndex((b) => b.id === book.id)
+        if (idx >= 0) st.books[idx] = book
+        else st.books.unshift(book)
+        writeSharedState(st)
+        writeJson(response, 200, { ok: true })
+        return
+      }
+      if (sub === '/remove-book' && request.method === 'POST') {
+        const body = await readJsonBody(request)
+        const id = String(body && body.id || '')
+        const st = readSharedState()
+        st.books = st.books.filter((b) => b.id !== id)
+        st.links = st.links.filter((l) => l.fromBookId !== id && l.toBookId !== id)
+        writeSharedState(st)
+        const bin = join(SHARED_FILES_DIR, safeFileId(id) + '.bin')
+        if (existsSync(bin)) try { unlinkSync(bin) } catch {}
+        writeJson(response, 200, { ok: true })
+        return
+      }
+      if (sub === '/upsert-link' && request.method === 'POST') {
+        const link = await readJsonBody(request)
+        if (!link || !link.id) { writeJson(response, 400, { ok: false }); return }
+        const st = readSharedState()
+        if (!st.links.some((l) => l.id === link.id)) st.links.push(link)
+        writeSharedState(st)
+        writeJson(response, 200, { ok: true })
+        return
+      }
+      if (sub === '/remove-link' && request.method === 'POST') {
+        const body = await readJsonBody(request)
+        const st = readSharedState()
+        st.links = st.links.filter((l) => l.id !== body.id)
+        writeSharedState(st)
+        writeJson(response, 200, { ok: true })
+        return
+      }
+      if (sub === '/file' && request.method === 'GET') {
+        const id = safeFileId(url.searchParams.get('id'))
+        const bin = join(SHARED_FILES_DIR, id + '.bin')
+        if (!id || !existsSync(bin)) {
+          response.writeHead(404); response.end('not found'); return
+        }
+        response.writeHead(200, {
+          'content-type': 'application/octet-stream',
+          'content-length': String(statSync(bin).size),
+          'cache-control': 'no-store',
+        })
+        createReadStream(bin).pipe(response)
+        return
+      }
+      if (sub === '/file' && request.method === 'POST') {
+        const id = safeFileId(url.searchParams.get('id'))
+        if (!id) { writeJson(response, 400, { ok: false }); return }
+        ensureShared()
+        const buf = await readRawBody(request)
+        writeFileSync(join(SHARED_FILES_DIR, id + '.bin'), buf)
+        writeJson(response, 200, { ok: true, bytes: buf.length })
+        return
+      }
+      writeJson(response, 404, { ok: false, error: 'not found' })
+    },
+  }), 'deep-read-workbench.sync')
+
+  const MUSIC_ROUTE = '/dsh-deep-read-workbench/music'
+  const NCM_SESSION_FILE = join(SHARED_DIR, 'netease-session.json')
+  let ncmMod = null
+  async function getNcm() {
+    if (!ncmMod) {
+      const m = await import('@neteasecloudmusicapienhanced/api')
+      ncmMod = m.default || m
+    }
+    return ncmMod
+  }
+  function readNcmSession() {
+    ensureShared()
+    try {
+      if (!existsSync(NCM_SESSION_FILE)) return { cookie: '', uid: 0, nickname: '', avatarUrl: '' }
+      const raw = JSON.parse(readFileSync(NCM_SESSION_FILE, 'utf8'))
+      return {
+        cookie: typeof raw.cookie === 'string' ? raw.cookie : '',
+        uid: Number(raw.uid) || 0,
+        nickname: typeof raw.nickname === 'string' ? raw.nickname : '',
+        avatarUrl: typeof raw.avatarUrl === 'string' ? raw.avatarUrl : '',
+      }
+    } catch {
+      return { cookie: '', uid: 0, nickname: '', avatarUrl: '' }
+    }
+  }
+  function writeNcmSession(next) {
+    ensureShared()
+    writeFileSync(NCM_SESSION_FILE, JSON.stringify({
+      cookie: next.cookie || '',
+      uid: Number(next.uid) || 0,
+      nickname: next.nickname || '',
+      avatarUrl: next.avatarUrl || '',
+    }, null, 2), 'utf8')
+  }
+
+  ctx.effect(() => ctx.webServer.register({
+    kind: 'prefix',
+    path: MUSIC_ROUTE,
+    async handler(request, response) {
+      const url = new URL(request.url || '/', 'http://local')
+      const sub = url.pathname.replace(/^\/dsh-deep-read-workbench\/music/, '') || '/'
+      try {
+        const ncm = await getNcm()
+        if (sub === '/status' && request.method === 'GET') {
+          const sess = readNcmSession()
+          if (sess.cookie && !sess.uid) {
+            try {
+              const acc = await ncm.user_account({ cookie: sess.cookie })
+              const p = acc && acc.body && acc.body.profile
+              if (p && p.userId) {
+                sess.uid = p.userId
+                sess.nickname = p.nickname || ''
+                sess.avatarUrl = p.avatarUrl || ''
+                writeNcmSession(sess)
+              }
+            } catch {}
+          }
+          writeJson(response, 200, { ok: true, loggedIn: !!sess.cookie, uid: sess.uid, nickname: sess.nickname, avatarUrl: sess.avatarUrl })
+          return
+        }
+        if (sub === '/qr/init' && request.method === 'GET') {
+          const keyRes = await ncm.login_qr_key({})
+          const unikey = keyRes && keyRes.body && keyRes.body.data && keyRes.body.data.unikey
+          if (!unikey) { writeJson(response, 500, { ok: false, error: 'no qr key' }); return }
+          const qrRes = await ncm.login_qr_create({ key: unikey, qrimg: true })
+          const data = (qrRes && qrRes.body && qrRes.body.data) || {}
+          writeJson(response, 200, { ok: true, unikey, qrimg: data.qrimg || '', qrurl: data.qrurl || '' })
+          return
+        }
+        if (sub === '/qr/check' && request.method === 'GET') {
+          const key = url.searchParams.get('key') || ''
+          if (!key) { writeJson(response, 400, { ok: false, error: 'missing key' }); return }
+          const chk = await ncm.login_qr_check({ key })
+          const body = (chk && chk.body) || {}
+          if (body.code === 803 && body.cookie) {
+            let uid = 0, nickname = '', avatarUrl = ''
+            try {
+              const acc = await ncm.user_account({ cookie: body.cookie })
+              const p = acc && acc.body && acc.body.profile
+              if (p && p.userId) { uid = p.userId; nickname = p.nickname || ''; avatarUrl = p.avatarUrl || '' }
+            } catch {}
+            writeNcmSession({ cookie: body.cookie, uid, nickname, avatarUrl })
+            writeJson(response, 200, { ok: true, code: 803, loggedIn: true, uid, nickname, avatarUrl })
+            return
+          }
+          writeJson(response, 200, { ok: true, code: body.code || 0, message: body.message || '' })
+          return
+        }
+        if (sub === '/logout' && request.method === 'POST') {
+          writeNcmSession({ cookie: '', uid: 0, nickname: '', avatarUrl: '' })
+          writeJson(response, 200, { ok: true })
+          return
+        }
+        if (sub === '/playlists' && request.method === 'GET') {
+          const sess = readNcmSession()
+          if (!sess.cookie) { writeJson(response, 401, { ok: false, error: 'not logged in' }); return }
+          if (!sess.uid) {
+            const acc = await ncm.user_account({ cookie: sess.cookie })
+            const p = acc && acc.body && acc.body.profile
+            if (p && p.userId) { sess.uid = p.userId; sess.nickname = p.nickname || ''; sess.avatarUrl = p.avatarUrl || ''; writeNcmSession(sess) }
+          }
+          if (!sess.uid) { writeJson(response, 401, { ok: false, error: 'missing uid' }); return }
+          const pl = await ncm.user_playlist({ uid: sess.uid, limit: 100, cookie: sess.cookie })
+          const raw = (pl && pl.body && pl.body.playlist) || []
+          const playlists = raw.map((item) => ({
+            id: item.id,
+            name: item.name,
+            coverImgUrl: item.coverImgUrl || '',
+            trackCount: item.trackCount || 0,
+            creatorId: item.userId || 0,
+            subscribed: !!item.subscribed,
+          }))
+          writeJson(response, 200, { ok: true, playlists })
+          return
+        }
+        if (sub === '/tracks' && request.method === 'GET') {
+          const sess = readNcmSession()
+          const id = url.searchParams.get('id') || ''
+          if (!sess.cookie) { writeJson(response, 401, { ok: false, error: 'not logged in' }); return }
+          if (!id) { writeJson(response, 400, { ok: false, error: 'missing playlist id' }); return }
+          const res = await ncm.playlist_track_all({ id, limit: 200, offset: 0, cookie: sess.cookie })
+          const songs = (res && res.body && res.body.songs) || []
+          const tracks = songs.map((s) => ({
+            id: s.id,
+            name: s.name || '',
+            artist: Array.isArray(s.ar) ? s.ar.map((a) => a.name).filter(Boolean).join(' / ') : '',
+            album: (s.al && s.al.name) || '',
+            cover: (s.al && s.al.picUrl) || '',
+            duration: s.dt || 0,
+          }))
+          writeJson(response, 200, { ok: true, tracks })
+          return
+        }
+        if (sub === '/song-url' && request.method === 'GET') {
+          const sess = readNcmSession()
+          const id = url.searchParams.get('id') || ''
+          if (!id) { writeJson(response, 400, { ok: false, error: 'missing song id' }); return }
+          const res = await ncm.song_url({ id, br: 320000, cookie: sess.cookie || '' })
+          const item = res && res.body && res.body.data && res.body.data[0]
+          const songUrl = item && item.url ? String(item.url) : ''
+          writeJson(response, 200, { ok: true, url: songUrl, type: (item && item.type) || '', time: (item && item.time) || 0 })
+          return
+        }
+        writeJson(response, 404, { ok: false, error: 'not found' })
+      } catch (err) {
+        writeJson(response, 500, { ok: false, error: String((err && err.message) || err || 'music error') })
+      }
+    },
+  }), 'deep-read-workbench.music')
+
+  /**
+   * One plugin-owned prompt section for every agent. The text provider reads
+   * `assemble({ scope })`, where the scope is the agent for a model step; the
+   * section is disposed with this plugin instead of accumulating one section
+   * per agent on every reload.
+   */
+  const prompt = ctx.get('systemPrompt')
+  if (prompt && typeof prompt.section === 'function') {
+    ctx.effect(() => prompt.section({
+      name: 'deep-read-workbench:spoiler-v2',
+      order: 52,
+      text: (context) => {
+        const scope = context && context.scope
+        const id = scope && scope.id
+        return promptText(id ? stateFor(id) : undefined)
+      },
+    }), 'deep-read-workbench.prompt')
+    ctx.effect(() => prompt.section({
+      name: 'deep-read-workbench:lane',
+      order: 53,
+      text: (context) => {
+        const scope = context && context.scope
+        const id = scope && scope.id
+        return (id && ROLE_PROMPTS[roles.get(id)]) || ''
+      },
+    }), 'deep-read-workbench.lane')
+  }
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'book_context',
+    description: [
+      'Read the user\'s active deep-reading document. Returns the book metadata, the current reading position, and only the chapters already unlocked at that position.',
+      'Use it whenever the user asks about the book they are reading. It never returns chapters beyond the current progress; the spoiler-free lock enforces that server-side.',
+      'Optionally pass `chapter` (0-based) to fetch one already-unlocked chapter, or omit it for the most recent unlocked chapters within the token budget.',
+    ].join(' '),
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        chapter: { type: 'integer', description: '0-based chapter index to read; must be at or before the current progress.' },
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          book: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              id: { type: 'string' },
+              title: { type: 'string' },
+              name: { type: 'string' },
+              kind: { type: 'string' },
+              totalChapters: { type: 'integer' },
+            },
+          },
+          progress: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              chapterIndex: { type: 'integer' },
+              chapterTitle: { type: 'string' },
+              percent: { type: 'integer' },
+              spoiler: { type: 'boolean' },
+              totalChapters: { type: 'integer' },
+            },
+          },
+          chapters: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                index: { type: 'integer' },
+                title: { type: 'string' },
+                text: { type: 'string' },
+              },
+            },
+          },
+          notes: {
+            type: 'array',
+            items: {
+              type: 'object',
+              additionalProperties: false,
+              properties: {
+                id: { type: 'string' },
+                chapterIndex: { type: 'integer' },
+                color: { type: 'string' },
+                text: { type: 'string' },
+                note: { type: 'string' },
+              },
+            },
+          },
+          note: { type: 'string' },
+        },
+      },
+      render(_args, value) {
+        if (!value || !value.book) {
+          return [{ type: 'text', text: value && value.note ? value.note : 'No active reading document.' }]
+        }
+        const head = `《${value.book.title || value.book.name}》 ${value.progress.chapterIndex + 1}/${value.book.totalChapters} (${value.progress.percent}%)${value.progress.spoiler ? ' · spoiler-free lock on' : ' · lock off'}`
+        const body = value.chapters.map((chapter) => `\n### Chapter ${chapter.index + 1}${chapter.title ? ' · ' + chapter.title : ''}\n${chapter.text}`).join('\n')
+        const notes = (value.notes || []).length > 0
+          ? '\n\n### Reader notes up to this position\n' + value.notes.map((note) => `- [${note.id || 'no-id'}] (chapter ${note.chapterIndex + 1}${note.color ? ', ' + note.color : ''}) ${note.text ? '“' + note.text.slice(0, 180) + '” — ' : ''}${note.note}`).join('\n')
+          : ''
+        return [{ type: 'text', text: `${head}\n${value.note}${body}${notes}` }]
+      },
+    },
+    execute(args, exec) {
+      const sessionId = exec.agent && exec.agent.id
+      const state = sessionId ? stateFor(sessionId) : undefined
+      if (!state) {
+        return {
+          chapters: [],
+          note: 'No active reading document is published for this session. Ask the user to open a book in the deep reading workbench first.',
+        }
+      }
+      const wanted = args && typeof args.chapter === 'number' ? Math.max(0, Math.trunc(args.chapter)) : undefined
+      const chapters = collectContext(state, wanted)
+      const note = state.chapters.size === 0
+        ? 'The reader has not published any unlocked chapter text yet. Use the text the user pasted, and ask for the relevant passage.'
+        : `Only chapters 0–${state.chapterIndex} are unlocked. Content beyond chapter ${state.chapterIndex} is deliberately unavailable.`
+      return {
+        book: { ...state.book },
+        progress: {
+          chapterIndex: state.chapterIndex,
+          chapterTitle: state.chapterTitle,
+          percent: state.percent,
+          spoiler: state.spoiler,
+          totalChapters: state.book.totalChapters,
+        },
+        chapters,
+        notes: state.notes,
+        note,
+      }
+    },
+  }), 'deep-read-workbench.tool')
+
+  ctx.effect(() => ctx.tools.register({
+    name: 'book_annotate',
+    description: [
+      'Save a highlight or note change into the reader. Use action `update` with a highlight id returned by `book_context` to revise its note or color; use action `add` to create a new thought card when there is no existing highlight to edit.',
+      'The change is queued for the open reader lane and appears there within a moment. Never use it in the 技术更新 lane.',
+    ].join(' '),
+    parameters: {
+      type: 'object',
+      additionalProperties: false,
+      required: ['action'],
+      properties: {
+        action: { type: 'string', enum: ['add', 'update'] },
+        highlightId: { type: 'string', description: 'Existing highlight id from book_context notes; required for update.' },
+        quote: { type: 'string', description: 'Passage text for a new thought card; optional for update.' },
+        note: { type: 'string', description: 'The note text to save.' },
+        color: { type: 'string', enum: ['amber', 'emerald', 'sky', 'rose'] },
+        chapter: { type: 'integer', description: '0-based chapter; defaults to the current position and may not exceed it.' },
+      },
+    },
+    output: {
+      schema: {
+        type: 'object',
+        additionalProperties: false,
+        properties: {
+          ok: { type: 'boolean' },
+          queued: { type: 'boolean' },
+          action: { type: 'string' },
+          note: { type: 'string' },
+        },
+      },
+      render(_args, value) {
+        return [{ type: 'text', text: value && value.note ? value.note : 'No annotation change was queued.' }]
+      },
+    },
+    async execute(args, exec) {
+      const sessionId = exec.agent && exec.agent.id
+      const state = sessionId ? stateFor(sessionId) : undefined
+      if (!state || !state.book) {
+        return { ok: false, queued: false, note: 'No active reading document. Open the book in a reading lane first.' }
+      }
+      const action = args && (args.action === 'update' ? 'update' : args.action === 'add' ? 'add' : '')
+      if (!action) return { ok: false, queued: false, note: 'action must be add or update.' }
+      const highlightId = asString(args.highlightId, 160)
+      if (action === 'update') {
+        if (!highlightId) return { ok: false, queued: false, note: 'update needs a highlightId from book_context.' }
+        if (!state.notes.some((row) => row.id === highlightId)) {
+          return { ok: false, queued: false, note: `Highlight ${highlightId} is not in the unlocked notes; call book_context again for a valid id.` }
+        }
+      }
+      const chapter = args && Number.isInteger(args.chapter) ? Math.trunc(args.chapter) : state.chapterIndex
+      if (chapter < 0 || chapter > state.chapterIndex) {
+        return { ok: false, queued: false, note: `Chapter ${chapter + 1} is beyond the reader's current position; only chapters up to ${state.chapterIndex + 1} are unlocked.` }
+      }
+      const color = ['amber', 'emerald', 'sky', 'rose'].includes(args && args.color) ? args.color : 'amber'
+      const op = {
+        id: `annotate-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        bookId: state.book.id,
+        action,
+        highlightId,
+        text: asString(args && args.quote, 4000),
+        note: asString(args && args.note, 4000),
+        color,
+        chapterIndex: chapter,
+        chapterTitle: state.chapterTitle,
+        createdAt: Date.now(),
+      }
+      const queue = pendingOps.get(sessionId) || []
+      queue.push(op)
+      pendingOps.set(sessionId, queue.slice(-20))
+      return {
+        ok: true,
+        queued: true,
+        action,
+        note: action === 'update'
+          ? 'Queued the highlight update; it will appear in the reader in a moment.'
+          : 'Queued a new thought card; it will appear in the reader notes in a moment.',
+      }
+    },
+  }), 'deep-read-workbench.annotate')
+
+  ctx.effect(() => ctx.tools.guard((exec) => {
+    const sessionId = exec.agent && exec.agent.id
+    const state = sessionId ? stateFor(sessionId) : undefined
+    if (!state || !state.book || !state.spoiler) return undefined
+    if (!['read', 'grep', 'glob', 'bash', 'pwsh', 'office_convert', 'read_image'].includes(exec.name)) return undefined
+    const names = [state.book.name, state.book.title].filter(Boolean)
+    let hay = ''
+    try { hay = JSON.stringify(exec.arguments ?? '') } catch { hay = String(exec.arguments ?? '') }
+    const hit = names.find((name) => name.length > 3 && hay.includes(name))
+    if (!hit) return undefined
+    return {
+      reason: `Spoiler-free lock: “${hit}” is the book currently being read. Direct file access is blocked. Use the book_context tool, which only exposes chapters up to the current progress.`,
+      info: { name: 'book_context', code: 'SPOILER_LOCKED' },
+    }
+  }), 'deep-read-workbench.guard')
+}
