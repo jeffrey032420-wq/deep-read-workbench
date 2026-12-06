@@ -1383,7 +1383,8 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-shelf-top .drw-search{width:min(380px,100%);margin:0 auto;height:36px;border-radius:999px;padding:0 14px}
 .drw-shelf-top .drw-search input{font-size:12.5px}
 .drw-shelf-top-actions{display:flex;align-items:center;gap:10px;flex:none}
-.drw-shelf-view-toggle{display:inline-flex;align-items:center;gap:2px}
+.drw-shelf-view-btn{flex:none;display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border-radius:8px;border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 14%,transparent);background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--dsw-alias-label-primary);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;white-space:nowrap;transition:background .15s ease}
+.drw-shelf-view-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
 .is-full-shelf .drw-page-body{max-width:960px;width:100%;margin:0 auto;padding:16px 44px 56px;box-sizing:border-box;gap:28px}
 .is-full-shelf .drw-shelf{gap:28px}
 .is-full-shelf .drw-shelf-cover-wrap{width:132px;height:188px;flex:none}
@@ -5711,11 +5712,24 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         searchBar,
         h('div', { key: 'actions', className: 'drw-shelf-top-actions' }, [
           h(FindBooksButton, { key: 'find' }),
-          shelfMode === 'library' && h('div', { key: 'view', className: 'drw-shelf-view-toggle' }, [
-            h(IconButton, { key: 'g', label: '封面书架', active: shelfView === 'grid', onClick: () => setShelfView('grid') }, h(Icon, { name: 'library', size: 14 })),
-            h(IconButton, { key: 'sp', label: '竖排书脊', active: shelfView === 'spine', onClick: () => setShelfView('spine') }, h(Icon, { name: 'bookOpen', size: 14 })),
-            h(IconButton, { key: 'l', label: '列表视图', active: shelfView === 'list', onClick: () => setShelfView('list') }, h(Icon, { name: 'list', size: 14 })),
-          ]),
+          shelfMode === 'library' && (() => {
+            const meta = shelfView === 'spine'
+              ? { icon: 'bookOpen', label: '书脊', title: '当前：竖排书脊（点击切换视图）', next: 'list' }
+              : shelfView === 'list'
+                ? { icon: 'list', label: '列表', title: '当前：列表视图（点击切换视图）', next: 'grid' }
+                : { icon: 'library', label: '封面', title: '当前：封面书架（点击切换视图）', next: 'spine' };
+            return h('button', {
+              key: 'view',
+              type: 'button',
+              className: 'drw-shelf-view-btn',
+              title: meta.title,
+              'aria-label': meta.title,
+              onClick: () => setShelfView(meta.next),
+            }, [
+              h(Icon, { key: 'i', name: meta.icon, size: 13 }),
+              h('span', { key: 't' }, meta.label),
+            ]);
+          })(),
           h(IconButton, { key: 'close', label: t('shelf.exit'), onClick: closeFull }, h(Icon, { name: 'x' })),
         ]),
       ]);
