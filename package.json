@@ -18,6 +18,7 @@
     "client.pdfjs-worker.js",
     "client.xlsx.js",
     "client.jszip.js",
+    "client.forcegraph.js",
     "client.markdown.js",
     "client.epub.js",
     "cordis.patch.yml",
