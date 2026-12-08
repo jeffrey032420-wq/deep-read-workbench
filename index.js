@@ -659,9 +659,10 @@ export function apply(ctx) {
 
     let answer = ''
     let links = []
+    let jobStatus = 'done'
+    const needsAi = highlight.color === 'sky' || Boolean(String(highlight.note || '').trim())
     try {
-      const llm = ctx.get('llm')
-      if (llm && typeof llm.prepareCall === 'function') {
+      if (needsAi) {
         const state = (sessionId && stateFor(sessionId)) || (latestStateSession && sessions.get(latestStateSession))
         const maxChap = state ? state.chapterIndex : asInt(highlight.chapterIndex, 0)
         const targetChap = Math.min(Math.max(asInt(highlight.chapterIndex, 0), 0), Math.max(0, maxChap))
@@ -695,71 +696,32 @@ export function apply(ctx) {
           '{"answer":"只要读者写了笔记或问题（无论红线还是蓝线），直接回应并解答读者的笔记与疑问（160字内）；若未写笔记：仅蓝色疑惑需要结合已读上下文解释难点，红色金句及其他无笔记划线请固定返回空字符串 \"\"","links":[{"target":"关联的笔记标题或书名/章节","relation":"呼应|对比|补充|解答","reason":"一句话说明这两处思想如何关联"}]}',
         ].filter(Boolean).join('\n')
 
-        const ctrl = new AbortController()
-        const timer = setTimeout(() => ctrl.abort(), 30000)
-        try {
-          let route = null
-          const defModel = ctx.get('agentDefaultModel')
-          if (defModel && typeof defModel.get === 'function') {
-            try { route = await defModel.get() } catch {}
+        const parsed = await invokeLlmJson(ctx, {
+          prompt,
+          system: '你是深度阅读与知识关联助手。只基于已解锁章节作答，绝不剧透未读内容，返回纯 JSON。',
+          purpose: 'deep-read-highlight',
+          maxTokens: 700,
+          timeoutMs: 30000,
+        })
+        if (parsed && typeof parsed === 'object') {
+          answer = asString(parsed.answer, 1200).trim()
+          if (Array.isArray(parsed.links)) {
+            links = parsed.links.slice(0, 3).map((lk) => ({
+              target: asString(lk && lk.target, 120),
+              relation: asString(lk && lk.relation, 20) || '关联',
+              reason: asString(lk && lk.reason, 240),
+            })).filter((lk) => lk.target && lk.reason)
           }
-          if ((!route || !route.provider || !route.model) && typeof llm.listProviders === 'function') {
-            const providers = llm.listProviders() || []
-            const ordered = providers.slice().sort((a, b) => (String(a.id).includes('api-key') ? -1 : 0) - (String(b.id).includes('api-key') ? -1 : 0))
-            for (const p of ordered) {
-              try {
-                const models = await llm.listModels(p.id)
-                const chat = (models || []).find((m) => String(m.id).includes('chat')) || (models && models[0])
-                if (chat) { route = { provider: p.id, model: chat.id }; break }
-              } catch {}
-            }
-          }
-          if (!route || !route.provider || !route.model) throw new Error('no active LLM provider/model')
-          const call = await llm.prepareCall({ provider: route.provider, model: route.model, maxTokens: 700 }, ctrl.signal)
-          const userMsg = {
-            id: randomUUID(),
-            role: 'user',
-            content: [{ type: 'text', text: prompt }],
-            createdAt: Date.now(),
-            source: { kind: 'deep-read-ai' },
-          }
-          const options = {
-            ...call.config,
-            messages: [userMsg],
-            system: '你是深度阅读与知识关联助手。只基于已解锁章节作答，绝不剧透未读内容，返回纯 JSON。',
-            purpose: 'deep-read-highlight',
-            signal: ctrl.signal,
-          }
-          let deltaText = ''
-          let blockText = ''
-          for await (const chunk of call.stream(options)) {
-            if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') {
-              deltaText += chunk.text
-            } else if (chunk && chunk.type === 'block-end' && chunk.block && chunk.block.type === 'text' && typeof chunk.block.text === 'string') {
-              blockText += chunk.block.text
-            }
-          }
-          const raw = (blockText || deltaText).trim()
-          const jsonText = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
-          const parsed = JSON.parse(jsonText)
-          if (parsed && typeof parsed === 'object') {
-            answer = (highlight.color === 'sky' || String(highlight.note || '').trim()) ? asString(parsed.answer, 1200).trim() : ''
-            if (Array.isArray(parsed.links)) {
-              links = parsed.links.slice(0, 3).map((lk) => ({
-                target: asString(lk && lk.target, 120),
-                relation: asString(lk && lk.relation, 20) || '关联',
-                reason: asString(lk && lk.reason, 240),
-              })).filter((lk) => lk.target && lk.reason)
-            }
-          }
-        } finally {
-          clearTimeout(timer)
         }
+        if (!answer) jobStatus = 'error'
       }
-    } catch (err) { console.error('[deep-read-ai]', err && err.message || err) }
+    } catch (err) {
+      jobStatus = 'error'
+      console.error('[deep-read-ai]', err && err.message || err)
+    }
 
     const finalInsight = {
-      status: 'done',
+      status: jobStatus,
       color: highlight.color || 'amber',
       answer,
       links,

@@ -190,10 +190,7 @@
       const edit = (highlight) => {
         if (runtime.overlay) runtime.overlay.openEditor(book, highlight);
       };
-      const pendingCount = all.filter((item) => {
-        const r = aiInsights.get(book.id, item.id);
-        return !r || (r.status !== 'done' && r.status !== 'processing');
-      }).length;
+      const pendingCount = all.filter((item) => aiInsights.needsBackfill(item, aiInsights.get(book.id, item.id))).length;
       return h('aside', { className: 'drw-rail', 'aria-label': tr('rail.title') }, [
         h('div', { key: 'head', className: 'drw-rail-head' }, [
           h('span', { key: 't', className: 'drw-rail-title' }, [h(Icon, { key: 'i', name: 'highlighter', size: 14 }), tr('rail.title')]),
@@ -221,7 +218,8 @@
         h('div', { key: 'list', className: 'drw-rail-list' }, list.length === 0
           ? h('div', { key: 'empty', className: 'drw-rail-empty' }, tr(scope === 'chapter' ? 'rail.empty' : 'rail.allEmpty'))
           : list.map((highlight) => {
-            const ai = aiInsights.get(book.id, highlight.id);
+            const allowAi = aiInsights.shouldHaveAi(highlight);
+            const ai = allowAi ? aiInsights.get(book.id, highlight.id) : undefined;
             return h('div', {
               key: highlight.id, className: 'drw-rail-card', role: 'button', tabIndex: 0,
               'data-color': highlight.color, style: { '--drw-tone': highlightTone(highlight).fill },

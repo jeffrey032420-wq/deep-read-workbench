@@ -108,7 +108,7 @@
       const [, bumpAi] = useState(0);
       useEffect(() => {
         if (!book) return undefined;
-        aiInsights.loadBook(book.id);
+        aiInsights.loadBook(book.id, book);
         return aiInsights.subscribe(() => bumpAi((v) => v + 1));
       }, [book && book.id]);
       const ai = existing && book ? aiInsights.get(book.id, existing.id) : undefined;
@@ -210,7 +210,7 @@
           ])),
         ]),
         existing && suggestions.length === 0 && h('div', { key: 'se', className: 'drw-empty-suggest' }, tr('note.suggestEmpty')),
-        ai && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { marginTop: 8 } }, [
+        ai && aiInsights.shouldHaveAi(draft) && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { marginTop: 8 } }, [
           ai.status === 'processing' && h('div', { key: 'p', className: 'drw-ai-badge' }, '✨ AI 正在后台分析关联与答疑，并自动同步至 Obsidian…'),
           ai.answer && h('div', { key: 'a' }, [h('strong', { key: 't' }, '✨ AI 解答：'), h('span', { key: 'c' }, ai.answer)]),
           ai.links && ai.links.length > 0 && h('div', { key: 'l', className: 'drw-ai-links', style: { marginTop: 6 } }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 [[' + lk.target + ']]（' + lk.relation + '）：' + lk.reason))),

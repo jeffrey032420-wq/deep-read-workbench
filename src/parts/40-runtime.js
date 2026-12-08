@@ -758,12 +758,17 @@
         ...partial,
       };
     }
+    function shouldHaveAi(highlight) {
+      return Boolean(highlight && (highlight.color === 'sky' || (highlight.note && String(highlight.note).trim())));
+    }
+
     const aiInsights = (() => {
       const byBook = new Map();
       const listeners = new Set();
+      const autoBackfilled = new Set();
       const emit = () => { for (const fn of listeners) { try { fn(); } catch {} } };
 
-      async function loadBook(bookId) {
+      async function loadBook(bookId, bookObj) {
         if (!bookId || typeof fetch !== 'function') return;
         try {
           const res = await fetch(HOST_ROUTE + '?ai=1&bookId=' + encodeURIComponent(bookId), { credentials: 'same-origin' });
@@ -771,6 +776,11 @@
           if (data && data.ok && data.insights) {
             byBook.set(bookId, data.insights);
             emit();
+            const targetBook = bookObj || (typeof library !== 'undefined' && library.get ? library.get(bookId) : null);
+            if (targetBook && !autoBackfilled.has(bookId)) {
+              autoBackfilled.add(bookId);
+              processPending(targetBook);
+            }
           }
         } catch {}
       }
@@ -781,7 +791,7 @@
       }
 
       function enqueue(book, highlight) {
-        if (!book || !highlight || !highlight.id || typeof fetch !== 'function') return;
+        if (!book || !highlight || !highlight.id || !shouldHaveAi(highlight) || typeof fetch !== 'function') return;
         const cur = byBook.get(book.id) || {};
         byBook.set(book.id, { ...cur, [highlight.id]: { ...(cur[highlight.id] || {}), status: 'processing', updatedAt: Date.now() } });
         emit();
@@ -803,13 +813,16 @@
         }).catch(() => {});
       }
 
+      function needsBackfill(item, r) {
+        if (!shouldHaveAi(item)) return false;
+        if (!r || !r.answer) return !(r && r.status === 'processing' && Date.now() - (r.updatedAt || 0) < 60000);
+        return r.status === 'error';
+      }
+
       function processPending(book) {
         if (!book || !Array.isArray(book.highlights)) return 0;
         const cur = byBook.get(book.id) || {};
-        const pending = book.highlights.filter((item) => {
-          const r = cur[item.id];
-          return !r || (r.status !== 'done' && r.status !== 'processing');
-        });
+        const pending = book.highlights.filter((item) => needsBackfill(item, cur[item.id]));
         if (pending.length === 0) return 0;
         pending.forEach((item, idx) => {
           setTimeout(() => enqueue(book, item), idx * 150);
@@ -822,6 +835,8 @@
         loadBook,
         enqueue,
         processPending,
+        shouldHaveAi,
+        needsBackfill,
         subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       };
     })();

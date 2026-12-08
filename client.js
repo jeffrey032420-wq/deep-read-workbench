@@ -2767,12 +2767,17 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         ...partial,
       };
     }
+    function shouldHaveAi(highlight) {
+      return Boolean(highlight && (highlight.color === 'sky' || (highlight.note && String(highlight.note).trim())));
+    }
+
     const aiInsights = (() => {
       const byBook = new Map();
       const listeners = new Set();
+      const autoBackfilled = new Set();
       const emit = () => { for (const fn of listeners) { try { fn(); } catch {} } };
 
-      async function loadBook(bookId) {
+      async function loadBook(bookId, bookObj) {
         if (!bookId || typeof fetch !== 'function') return;
         try {
           const res = await fetch(HOST_ROUTE + '?ai=1&bookId=' + encodeURIComponent(bookId), { credentials: 'same-origin' });
@@ -2780,6 +2785,11 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           if (data && data.ok && data.insights) {
             byBook.set(bookId, data.insights);
             emit();
+            const targetBook = bookObj || (typeof library !== 'undefined' && library.get ? library.get(bookId) : null);
+            if (targetBook && !autoBackfilled.has(bookId)) {
+              autoBackfilled.add(bookId);
+              processPending(targetBook);
+            }
           }
         } catch {}
       }
@@ -2790,7 +2800,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       }
 
       function enqueue(book, highlight) {
-        if (!book || !highlight || !highlight.id || typeof fetch !== 'function') return;
+        if (!book || !highlight || !highlight.id || !shouldHaveAi(highlight) || typeof fetch !== 'function') return;
         const cur = byBook.get(book.id) || {};
         byBook.set(book.id, { ...cur, [highlight.id]: { ...(cur[highlight.id] || {}), status: 'processing', updatedAt: Date.now() } });
         emit();
@@ -2812,13 +2822,16 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         }).catch(() => {});
       }
 
+      function needsBackfill(item, r) {
+        if (!shouldHaveAi(item)) return false;
+        if (!r || !r.answer) return !(r && r.status === 'processing' && Date.now() - (r.updatedAt || 0) < 60000);
+        return r.status === 'error';
+      }
+
       function processPending(book) {
         if (!book || !Array.isArray(book.highlights)) return 0;
         const cur = byBook.get(book.id) || {};
-        const pending = book.highlights.filter((item) => {
-          const r = cur[item.id];
-          return !r || (r.status !== 'done' && r.status !== 'processing');
-        });
+        const pending = book.highlights.filter((item) => needsBackfill(item, cur[item.id]));
         if (pending.length === 0) return 0;
         pending.forEach((item, idx) => {
           setTimeout(() => enqueue(book, item), idx * 150);
@@ -2831,6 +2844,8 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         loadBook,
         enqueue,
         processPending,
+        shouldHaveAi,
+        needsBackfill,
         subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       };
     })();
@@ -3639,10 +3654,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const edit = (highlight) => {
         if (runtime.overlay) runtime.overlay.openEditor(book, highlight);
       };
-      const pendingCount = all.filter((item) => {
-        const r = aiInsights.get(book.id, item.id);
-        return !r || (r.status !== 'done' && r.status !== 'processing');
-      }).length;
+      const pendingCount = all.filter((item) => aiInsights.needsBackfill(item, aiInsights.get(book.id, item.id))).length;
       return h('aside', { className: 'drw-rail', 'aria-label': tr('rail.title') }, [
         h('div', { key: 'head', className: 'drw-rail-head' }, [
           h('span', { key: 't', className: 'drw-rail-title' }, [h(Icon, { key: 'i', name: 'highlighter', size: 14 }), tr('rail.title')]),
@@ -3670,7 +3682,8 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         h('div', { key: 'list', className: 'drw-rail-list' }, list.length === 0
           ? h('div', { key: 'empty', className: 'drw-rail-empty' }, tr(scope === 'chapter' ? 'rail.empty' : 'rail.allEmpty'))
           : list.map((highlight) => {
-            const ai = aiInsights.get(book.id, highlight.id);
+            const allowAi = aiInsights.shouldHaveAi(highlight);
+            const ai = allowAi ? aiInsights.get(book.id, highlight.id) : undefined;
             return h('div', {
               key: highlight.id, className: 'drw-rail-card', role: 'button', tabIndex: 0,
               'data-color': highlight.color, style: { '--drw-tone': highlightTone(highlight).fill },
@@ -5035,14 +5048,27 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 
     /** A docked note inspector; the EPUB page shrinks instead of being covered. */
     function EpubNotePanel(props) {
-      const { note, onClose, onEdit } = props;
+      const { book, note, onClose, onEdit } = props;
+      const [, bumpAi] = useState(0);
+      useEffect(() => {
+        if (!book || !book.id) return undefined;
+        aiInsights.loadBook(book.id, book);
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [book && book.id]);
+      const allowAi = aiInsights.shouldHaveAi(note);
+      const ai = allowAi && book ? aiInsights.get(book.id, note.id) : undefined;
       return h('aside', { className: 'drw-note-panel', role: 'complementary', 'aria-label': tr('rail.title') }, [
         h('div', { key: 'h', className: 'drw-note-panel-head' }, [
           h('span', { key: 't', className: 'drw-note-panel-title' }, [h(Icon, { key: 'i', name: 'note', size: 14 }), tr('rail.title')]),
           h(IconButton, { key: 'x', label: tr('rail.close'), onClick: onClose }, h(Icon, { name: 'x' })),
         ]),
         note.text && h('div', { key: 'q', className: 'drw-note-panel-quote' }, selectionQuote(note.text, 240)),
-        h('div', { key: 'b', className: 'drw-note-panel-body' }, note.note),
+        note.note && h('div', { key: 'b', className: 'drw-note-panel-body' }, note.note),
+        ai && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { margin: '6px 0' } }, [
+          ai.status === 'processing' && h('div', { key: 'p', className: 'drw-ai-badge' }, '✨ AI 正在后台分析…'),
+          ai.answer && h('div', { key: 'a' }, [h('strong', { key: 't' }, '✨ AI 解答：'), h('span', { key: 'c' }, ai.answer)]),
+          ai.links && ai.links.length > 0 && h('div', { key: 'l', className: 'drw-ai-links', style: { marginTop: 4 } }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 ' + lk.target + '（' + lk.relation + '）：' + lk.reason))),
+        ]),
         h('div', { key: 'f', className: 'drw-note-panel-foot' }, [
           h('button', { key: 'e', type: 'button', className: 'drw-note-panel-edit', onClick: onEdit }, h(Icon, { name: 'edit', size: 12 }), tr('rail.edit')),
         ]),
@@ -5276,6 +5302,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const notePanel = activeNote
         ? h(EpubNotePanel, {
           key: 'note-panel',
+          book,
           note: activeNote,
           onClose: () => setActiveNoteId(null),
           onEdit: () => { if (runtime.overlay) runtime.overlay.openEditor(book, activeNote); },
@@ -6235,6 +6262,8 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
     function IndexNoteCard(props) {
       const { book, highlight, onOpen } = props;
       const tone = highlight.color || 'amber';
+      const allowAi = aiInsights.shouldHaveAi(highlight);
+      const ai = allowAi ? aiInsights.get(book.id, highlight.id) : undefined;
       return h('button', { type: 'button', className: 'drw-index-card', 'data-color': tone, onClick: () => onOpen(book, highlight.id) }, [
         h('span', { key: 'h', className: 'drw-index-card-head' }, [
           h('i', { key: 'd', className: 'drw-tone-bar', 'data-color': tone }),
@@ -6243,6 +6272,10 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         h('span', { key: 'body', className: 'drw-index-card-main' }, [
           h('span', { key: 'q', className: 'drw-index-card-quote' }, '“' + (highlight.text || highlight.note) + '”'),
           highlight.note && h('span', { key: 'n', className: 'drw-index-card-note' }, '笔记：' + highlight.note),
+          ai && ai.answer && h('span', { key: 'ai', className: 'drw-ai-box', style: { display: 'block', textAlign: 'left', marginTop: 4 } }, [
+            h('strong', { key: 't' }, '✨ AI 解答：'),
+            h('span', { key: 'c' }, ai.answer),
+          ]),
           h('span', { key: 'b', className: 'drw-index-card-book' }, displayTitleOf(book)),
         ]),
       ]);
@@ -6277,6 +6310,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const [themeData, setThemeData] = useState(() => themeClusters.get());
       const [expandedThemes, setExpandedThemes] = useState({});
       const [themeView, setThemeView] = useState('graph');
+      const [, bumpAi] = useState(0);
       const t = props.t || tr;
       const spoilerOn = useSpoiler();
 
@@ -6288,6 +6322,12 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         themeClusters.load();
         return themeClusters.subscribe(setThemeData);
       }, []);
+      useEffect(() => {
+        for (const b of books) {
+          if (b && b.id) aiInsights.loadBook(b.id, b);
+        }
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [books]);
       useEffect(() => {
         const requested = navigation && navigation.params && navigation.params.tab;
         if (requested === 'read' || requested === 'library') setTab(requested);
@@ -7455,7 +7495,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const [, bumpAi] = useState(0);
       useEffect(() => {
         if (!book) return undefined;
-        aiInsights.loadBook(book.id);
+        aiInsights.loadBook(book.id, book);
         return aiInsights.subscribe(() => bumpAi((v) => v + 1));
       }, [book && book.id]);
       const ai = existing && book ? aiInsights.get(book.id, existing.id) : undefined;
@@ -7557,7 +7597,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           ])),
         ]),
         existing && suggestions.length === 0 && h('div', { key: 'se', className: 'drw-empty-suggest' }, tr('note.suggestEmpty')),
-        ai && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { marginTop: 8 } }, [
+        ai && aiInsights.shouldHaveAi(draft) && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { marginTop: 8 } }, [
           ai.status === 'processing' && h('div', { key: 'p', className: 'drw-ai-badge' }, '✨ AI 正在后台分析关联与答疑，并自动同步至 Obsidian…'),
           ai.answer && h('div', { key: 'a' }, [h('strong', { key: 't' }, '✨ AI 解答：'), h('span', { key: 'c' }, ai.answer)]),
           ai.links && ai.links.length > 0 && h('div', { key: 'l', className: 'drw-ai-links', style: { marginTop: 6 } }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 [[' + lk.target + ']]（' + lk.relation + '）：' + lk.reason))),

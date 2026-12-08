@@ -475,14 +475,27 @@
 
     /** A docked note inspector; the EPUB page shrinks instead of being covered. */
     function EpubNotePanel(props) {
-      const { note, onClose, onEdit } = props;
+      const { book, note, onClose, onEdit } = props;
+      const [, bumpAi] = useState(0);
+      useEffect(() => {
+        if (!book || !book.id) return undefined;
+        aiInsights.loadBook(book.id, book);
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [book && book.id]);
+      const allowAi = aiInsights.shouldHaveAi(note);
+      const ai = allowAi && book ? aiInsights.get(book.id, note.id) : undefined;
       return h('aside', { className: 'drw-note-panel', role: 'complementary', 'aria-label': tr('rail.title') }, [
         h('div', { key: 'h', className: 'drw-note-panel-head' }, [
           h('span', { key: 't', className: 'drw-note-panel-title' }, [h(Icon, { key: 'i', name: 'note', size: 14 }), tr('rail.title')]),
           h(IconButton, { key: 'x', label: tr('rail.close'), onClick: onClose }, h(Icon, { name: 'x' })),
         ]),
         note.text && h('div', { key: 'q', className: 'drw-note-panel-quote' }, selectionQuote(note.text, 240)),
-        h('div', { key: 'b', className: 'drw-note-panel-body' }, note.note),
+        note.note && h('div', { key: 'b', className: 'drw-note-panel-body' }, note.note),
+        ai && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { margin: '6px 0' } }, [
+          ai.status === 'processing' && h('div', { key: 'p', className: 'drw-ai-badge' }, '✨ AI 正在后台分析…'),
+          ai.answer && h('div', { key: 'a' }, [h('strong', { key: 't' }, '✨ AI 解答：'), h('span', { key: 'c' }, ai.answer)]),
+          ai.links && ai.links.length > 0 && h('div', { key: 'l', className: 'drw-ai-links', style: { marginTop: 4 } }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 ' + lk.target + '（' + lk.relation + '）：' + lk.reason))),
+        ]),
         h('div', { key: 'f', className: 'drw-note-panel-foot' }, [
           h('button', { key: 'e', type: 'button', className: 'drw-note-panel-edit', onClick: onEdit }, h(Icon, { name: 'edit', size: 12 }), tr('rail.edit')),
         ]),
@@ -716,6 +729,7 @@
       const notePanel = activeNote
         ? h(EpubNotePanel, {
           key: 'note-panel',
+          book,
           note: activeNote,
           onClose: () => setActiveNoteId(null),
           onEdit: () => { if (runtime.overlay) runtime.overlay.openEditor(book, activeNote); },

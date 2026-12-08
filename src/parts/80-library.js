@@ -293,6 +293,8 @@
     function IndexNoteCard(props) {
       const { book, highlight, onOpen } = props;
       const tone = highlight.color || 'amber';
+      const allowAi = aiInsights.shouldHaveAi(highlight);
+      const ai = allowAi ? aiInsights.get(book.id, highlight.id) : undefined;
       return h('button', { type: 'button', className: 'drw-index-card', 'data-color': tone, onClick: () => onOpen(book, highlight.id) }, [
         h('span', { key: 'h', className: 'drw-index-card-head' }, [
           h('i', { key: 'd', className: 'drw-tone-bar', 'data-color': tone }),
@@ -301,6 +303,10 @@
         h('span', { key: 'body', className: 'drw-index-card-main' }, [
           h('span', { key: 'q', className: 'drw-index-card-quote' }, '“' + (highlight.text || highlight.note) + '”'),
           highlight.note && h('span', { key: 'n', className: 'drw-index-card-note' }, '笔记：' + highlight.note),
+          ai && ai.answer && h('span', { key: 'ai', className: 'drw-ai-box', style: { display: 'block', textAlign: 'left', marginTop: 4 } }, [
+            h('strong', { key: 't' }, '✨ AI 解答：'),
+            h('span', { key: 'c' }, ai.answer),
+          ]),
           h('span', { key: 'b', className: 'drw-index-card-book' }, displayTitleOf(book)),
         ]),
       ]);
@@ -335,6 +341,7 @@
       const [themeData, setThemeData] = useState(() => themeClusters.get());
       const [expandedThemes, setExpandedThemes] = useState({});
       const [themeView, setThemeView] = useState('graph');
+      const [, bumpAi] = useState(0);
       const t = props.t || tr;
       const spoilerOn = useSpoiler();
 
@@ -346,6 +353,12 @@
         themeClusters.load();
         return themeClusters.subscribe(setThemeData);
       }, []);
+      useEffect(() => {
+        for (const b of books) {
+          if (b && b.id) aiInsights.loadBook(b.id, b);
+        }
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [books]);
       useEffect(() => {
         const requested = navigation && navigation.params && navigation.params.tab;
         if (requested === 'read' || requested === 'library') setTab(requested);
