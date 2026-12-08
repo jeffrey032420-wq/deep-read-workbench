@@ -2726,10 +2726,25 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         }).catch(() => {});
       }
 
+      function processPending(book) {
+        if (!book || !Array.isArray(book.highlights)) return 0;
+        const cur = byBook.get(book.id) || {};
+        const pending = book.highlights.filter((item) => {
+          const r = cur[item.id];
+          return !r || (r.status !== 'done' && r.status !== 'processing');
+        });
+        if (pending.length === 0) return 0;
+        pending.forEach((item, idx) => {
+          setTimeout(() => enqueue(book, item), idx * 150);
+        });
+        return pending.length;
+      }
+
       return {
         get,
         loadBook,
         enqueue,
+        processPending,
         subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       };
     })();
@@ -3468,10 +3483,22 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const edit = (highlight) => {
         if (runtime.overlay) runtime.overlay.openEditor(book, highlight);
       };
+      const pendingCount = all.filter((item) => {
+        const r = aiInsights.get(book.id, item.id);
+        return !r || (r.status !== 'done' && r.status !== 'processing');
+      }).length;
       return h('aside', { className: 'drw-rail', 'aria-label': tr('rail.title') }, [
         h('div', { key: 'head', className: 'drw-rail-head' }, [
           h('span', { key: 't', className: 'drw-rail-title' }, [h(Icon, { key: 'i', name: 'highlighter', size: 14 }), tr('rail.title')]),
-          h('span', { key: 'n', className: 'drw-rail-count' }, tr('rail.count', { count: list.length })),
+          pendingCount > 0 && h('button', {
+            key: 'aiall',
+            type: 'button',
+            className: 'drw-chip',
+            style: { marginLeft: 'auto', fontSize: 10.5, padding: '2px 7px' },
+            title: '为本书尚未分析的划线补全 AI 解答、关联并同步至 Obsidian',
+            onClick: () => aiInsights.processPending(book),
+          }, '✨ 补全 (' + pendingCount + ')'),
+          h('span', { key: 'n', className: 'drw-rail-count', style: pendingCount > 0 ? { marginLeft: 4 } : undefined }, tr('rail.count', { count: list.length })),
           h(IconButton, { key: 'x', label: tr('rail.close'), onClick: onClose }, h(Icon, { name: 'x' })),
         ]),
         h('div', { key: 'tabs', className: 'drw-rail-tabs', role: 'tablist' }, [
@@ -4607,6 +4634,11 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           }
         }
         renderNotesRef.current = renderNotes;
+        const onHostScroll = () => {
+          if (noteFrame) cancelAnimationFrame(noteFrame);
+          noteFrame = requestAnimationFrame(renderNotes);
+        };
+        host.addEventListener('scroll', onHostScroll, { capture: true, passive: true });
         let applyFrame = 0;
         let lastAppliedKey = '';
         const apply = (force) => {
@@ -4790,6 +4822,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           clearTimeout(recoverTimer);
           if (applyFrame) cancelAnimationFrame(applyFrame);
           if (noteFrame) cancelAnimationFrame(noteFrame);
+          try { host.removeEventListener('scroll', onHostScroll, true); } catch (error) { /* ignore */ }
           noteCleanups.forEach((cleanup) => { try { cleanup(); } catch (error) { /* frame already gone */ } });
           if (notesLayerRef.current) { try { notesLayerRef.current.remove(); } catch (error) { /* removed with the host */ } }
           notesLayerRef.current = null;
@@ -6771,9 +6804,10 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           document.removeEventListener('scroll', refresh, true);
           window.removeEventListener('resize', refresh);
           cancelAnimationFrame(frame.current);
-          clearTimeout(toastTimer.current);
         };
       }, [refresh]);
+
+      useEffect(() => () => clearTimeout(toastTimer.current), []);
 
       const createWithColor = async (color) => {
         if (!pending) return;

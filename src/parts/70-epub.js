@@ -230,6 +230,11 @@
           }
         }
         renderNotesRef.current = renderNotes;
+        const onHostScroll = () => {
+          if (noteFrame) cancelAnimationFrame(noteFrame);
+          noteFrame = requestAnimationFrame(renderNotes);
+        };
+        host.addEventListener('scroll', onHostScroll, { capture: true, passive: true });
         let applyFrame = 0;
         let lastAppliedKey = '';
         const apply = (force) => {
@@ -413,6 +418,7 @@
           clearTimeout(recoverTimer);
           if (applyFrame) cancelAnimationFrame(applyFrame);
           if (noteFrame) cancelAnimationFrame(noteFrame);
+          try { host.removeEventListener('scroll', onHostScroll, true); } catch (error) { /* ignore */ }
           noteCleanups.forEach((cleanup) => { try { cleanup(); } catch (error) { /* frame already gone */ } });
           if (notesLayerRef.current) { try { notesLayerRef.current.remove(); } catch (error) { /* removed with the host */ } }
           notesLayerRef.current = null;

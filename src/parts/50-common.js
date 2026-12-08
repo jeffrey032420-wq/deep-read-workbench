@@ -190,10 +190,22 @@
       const edit = (highlight) => {
         if (runtime.overlay) runtime.overlay.openEditor(book, highlight);
       };
+      const pendingCount = all.filter((item) => {
+        const r = aiInsights.get(book.id, item.id);
+        return !r || (r.status !== 'done' && r.status !== 'processing');
+      }).length;
       return h('aside', { className: 'drw-rail', 'aria-label': tr('rail.title') }, [
         h('div', { key: 'head', className: 'drw-rail-head' }, [
           h('span', { key: 't', className: 'drw-rail-title' }, [h(Icon, { key: 'i', name: 'highlighter', size: 14 }), tr('rail.title')]),
-          h('span', { key: 'n', className: 'drw-rail-count' }, tr('rail.count', { count: list.length })),
+          pendingCount > 0 && h('button', {
+            key: 'aiall',
+            type: 'button',
+            className: 'drw-chip',
+            style: { marginLeft: 'auto', fontSize: 10.5, padding: '2px 7px' },
+            title: '为本书尚未分析的划线补全 AI 解答、关联并同步至 Obsidian',
+            onClick: () => aiInsights.processPending(book),
+          }, '✨ 补全 (' + pendingCount + ')'),
+          h('span', { key: 'n', className: 'drw-rail-count', style: pendingCount > 0 ? { marginLeft: 4 } : undefined }, tr('rail.count', { count: list.length })),
           h(IconButton, { key: 'x', label: tr('rail.close'), onClick: onClose }, h(Icon, { name: 'x' })),
         ]),
         h('div', { key: 'tabs', className: 'drw-rail-tabs', role: 'tablist' }, [

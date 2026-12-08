@@ -304,9 +304,10 @@
           document.removeEventListener('scroll', refresh, true);
           window.removeEventListener('resize', refresh);
           cancelAnimationFrame(frame.current);
-          clearTimeout(toastTimer.current);
         };
       }, [refresh]);
+
+      useEffect(() => () => clearTimeout(toastTimer.current), []);
 
       const createWithColor = async (color) => {
         if (!pending) return;

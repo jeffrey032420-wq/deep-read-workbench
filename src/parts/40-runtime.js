@@ -803,10 +803,25 @@
         }).catch(() => {});
       }
 
+      function processPending(book) {
+        if (!book || !Array.isArray(book.highlights)) return 0;
+        const cur = byBook.get(book.id) || {};
+        const pending = book.highlights.filter((item) => {
+          const r = cur[item.id];
+          return !r || (r.status !== 'done' && r.status !== 'processing');
+        });
+        if (pending.length === 0) return 0;
+        pending.forEach((item, idx) => {
+          setTimeout(() => enqueue(book, item), idx * 150);
+        });
+        return pending.length;
+      }
+
       return {
         get,
         loadBook,
         enqueue,
+        processPending,
         subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       };
     })();
