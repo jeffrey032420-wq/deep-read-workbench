@@ -334,6 +334,7 @@
       const [now, setNow] = useState(() => Date.now());
       const [themeData, setThemeData] = useState(() => themeClusters.get());
       const [expandedThemes, setExpandedThemes] = useState({});
+      const [themeView, setThemeView] = useState('graph');
       const t = props.t || tr;
       const spoilerOn = useSpoiler();
 
@@ -544,22 +545,45 @@
       const themeSection = h('div', { key: 'theme-wrap', id: 'drw-shelf-themes', className: 'drw-theme-wrap' }, [
         h('div', { key: 'head', className: 'drw-shelf-section drw-theme-head' }, [
           h('div', { key: 'l', className: 'drw-theme-head-left' }, [
-            h('h3', { key: 't' }, '✨ 主题线索（跨书自动聚类）'),
+            h('h3', { key: 't' }, '✨ 主题线索（跨书知识图谱）'),
             h('span', { key: 'n' }, String((themeData.themes || []).length)),
             themeData.obsidianSynced && h('span', { key: 'ob', className: 'drw-ai-ob', title: '已同步至 Obsidian Notes/思想线索' }, 'OB ✓'),
           ]),
-          h('button', {
-            key: 'btn',
-            type: 'button',
-            className: 'drw-theme-btn',
-            disabled: !!themeData.loading,
-            onClick: () => themeClusters.cluster(books),
-          }, themeData.loading ? '聚类分析中…' : (themeData.themes && themeData.themes.length ? '✨ 重新聚类生成主题线索' : '✨ 生成主题线索')),
+          h('div', { key: 'r', className: 'drw-theme-actions' }, [
+            (themeData.themes && themeData.themes.length > 0) && h('div', { key: 'seg', className: 'drw-theme-seg' }, [
+              h('button', {
+                key: 'g', type: 'button',
+                className: themeView === 'graph' ? 'is-active' : '',
+                onClick: () => setThemeView('graph'),
+              }, '🕸️ 图谱视图'),
+              h('button', {
+                key: 'c', type: 'button',
+                className: themeView === 'cards' ? 'is-active' : '',
+                onClick: () => setThemeView('cards'),
+              }, '📋 卡片视图'),
+            ]),
+            h('button', {
+              key: 'btn',
+              type: 'button',
+              className: 'drw-theme-btn',
+              disabled: !!themeData.loading,
+              onClick: () => themeClusters.cluster(books),
+            }, themeData.loading ? '聚类分析中…' : (themeData.themes && themeData.themes.length ? '✨ 重新聚类生成' : '✨ 生成主题图谱')),
+          ]),
         ]),
         themeData.error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, themeData.error),
         (!themeData.themes || themeData.themes.length === 0)
-          ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题线索」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，提炼思考演变并同步到 Obsidian（Notes/思想线索）。')
-          : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
+          ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题图谱」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，生成可拖拽交互的知识连线图谱并同步到 Obsidian。')
+          : (themeView === 'graph'
+            ? h(ThemeGraph, {
+              key: 'graph',
+              themes: themeData.themes,
+              books,
+              resolvedLinks,
+              onOpenHighlight: openFromShelf,
+              loading: themeData.loading,
+            })
+            : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
             const items = Array.isArray(th.items) ? th.items : [];
             const isOpen = !!expandedThemes[th.id];
             const visibleItems = isOpen ? items : items.slice(0, 4);
@@ -595,7 +619,7 @@
                 onClick: () => setExpandedThemes((prev) => ({ ...prev, [th.id]: !isOpen })),
               }, isOpen ? '收起' : `展开全部 ${items.length} 条`),
             ]);
-          })),
+          }))),
       ]);
 
       const currentNote = current ? lastNoteOf(current) : undefined;

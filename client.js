@@ -1491,6 +1491,54 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-theme-item-quote{font-size:12px;color:var(--dsw-alias-label-primary);line-height:1.45}
 .drw-theme-item-note{font-size:11.5px;color:var(--dsw-alias-label-secondary);line-height:1.4}
 .drw-theme-more{align-self:flex-start;border:0;background:transparent;color:var(--dsw-alias-brand-primary);font-size:11.5px;cursor:pointer;padding:2px 0}
+.drw-theme-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.drw-theme-seg{display:inline-flex;padding:2px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
+.drw-theme-seg button{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-size:11.5px;padding:4px 10px;border-radius:999px;cursor:pointer;transition:all .15s ease}
+.drw-theme-seg button.is-active{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent);color:var(--dsw-alias-label-primary);font-weight:600}
+.drw-graph-shell{display:flex;flex-direction:column;gap:8px;border-radius:14px;padding:10px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 3%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
+.drw-graph-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.drw-graph-filters,.drw-graph-zoom{display:flex;align-items:center;gap:5px}
+.drw-graph-pill,.drw-graph-zoom button{border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 14%,transparent);background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,transparent);color:var(--dsw-alias-label-secondary);font-size:11.5px;padding:3px 9px;border-radius:999px;cursor:pointer}
+.drw-graph-pill.is-active{border-color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 16%,transparent);color:var(--dsw-alias-label-primary);font-weight:600}
+.drw-graph-legend{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.drw-graph-legend span{display:inline-flex;align-items:center;gap:4px}
+.drw-graph-legend i{display:inline-block;width:8px;height:8px;border-radius:50%}
+.drw-gdot.is-theme{background:#a78bfa;box-shadow:0 0 6px #a78bfa}
+.drw-gdot.is-book{background:#2dd4bf}
+.drw-graph-stage{position:relative;height:460px;min-height:360px;border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 45%,color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent),color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent) 70%);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent)}
+.drw-graph-svg{width:100%;height:100%;display:block;cursor:grab;user-select:none;touch-action:none}
+.drw-graph-svg:active{cursor:grabbing}
+.drw-gedge{stroke:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);stroke-width:1.1;transition:opacity .15s ease,stroke-width .15s ease}
+.drw-gedge.is-book{stroke:color-mix(in srgb,#2dd4bf 24%,transparent);stroke-dasharray:3 3}
+.drw-gedge.is-link{stroke:var(--dsw-alias-brand-primary);stroke-width:1.8}
+.drw-gedge.is-lit{stroke:var(--dsw-alias-brand-primary);stroke-width:2.2;opacity:1}
+.drw-gedge.is-dim{opacity:.12}
+.drw-gnode{cursor:pointer;transition:opacity .15s ease}
+.drw-gnode.is-dim{opacity:.18}
+.drw-gnode.is-theme .drw-gcircle{fill:color-mix(in srgb,#a78bfa 78%,#1e1b4b);stroke:#ddd6fe;stroke-width:2;filter:drop-shadow(0 0 8px rgba(167,139,250,.45))}
+.drw-gnode.is-book .drw-gcircle{fill:color-mix(in srgb,#14b8a6 75%,#0f172a);stroke:#99f6e4;stroke-width:1.6}
+.drw-gnode.is-highlight .drw-gcircle{stroke:rgba(255,255,255,.55);stroke-width:1.1}
+.drw-gnode.is-focus .drw-gcircle{stroke:#fff;stroke-width:2.4}
+.drw-gnote-ring{fill:none;stroke:rgba(255,255,255,.65);stroke-width:1.2;stroke-dasharray:2 2}
+.drw-glabel{font-size:11px;fill:var(--dsw-alias-label-primary);pointer-events:none;font-weight:500;paint-order:stroke;stroke:rgba(15,23,42,.75);stroke-width:3px;stroke-linejoin:round}
+.drw-gnode.is-theme .drw-glabel{font-size:12px;font-weight:700}
+.drw-graph-tip{position:absolute;left:12px;bottom:12px;max-width:320px;padding:9px 11px;border-radius:10px;background:rgba(15,23,42,.92);border:1px solid rgba(255,255,255,.14);color:#f8fafc;font-size:12px;line-height:1.45;pointer-events:none;backdrop-filter:blur(8px)}
+.drw-graph-tip strong{display:block;font-size:11.5px;color:#93c5fd;margin-bottom:3px}
+.drw-graph-tip p{margin:0}
+.drw-graph-tip-note{margin-top:4px!important;color:#fde68a;font-size:11.5px}
+.drw-graph-inspector{position:absolute;top:10px;right:10px;bottom:10px;width:280px;max-width:calc(100% - 20px);overflow-y:auto;padding:12px;border-radius:11px;background:rgba(15,23,42,.94);border:1px solid rgba(255,255,255,.16);color:#f8fafc;display:flex;flex-direction:column;gap:8px;backdrop-filter:blur(10px);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+.drw-graph-insp-head{display:flex;align-items:center;justify-content:space-between}
+.drw-graph-insp-tag{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:rgba(167,139,250,.22);color:#ddd6fe}
+.drw-graph-insp-close{border:0;background:transparent;color:#94a3b8;cursor:pointer;font-size:14px;padding:2px 5px}
+.drw-graph-insp-title{font-size:13.5px;line-height:1.4;color:#fff}
+.drw-graph-insp-sub{font-size:11.5px;color:#94a3b8;margin:0;line-height:1.45}
+.drw-graph-insp-quote{margin:0;padding:7px 9px;border-left:2px solid var(--dsw-alias-brand-primary);background:rgba(255,255,255,.05);border-radius:0 7px 7px 0;font-size:12px;line-height:1.5;color:#e2e8f0}
+.drw-graph-insp-block{padding:7px 9px;border-radius:8px;background:rgba(255,255,255,.05);font-size:12px;line-height:1.5}
+.drw-graph-insp-block strong{display:block;font-size:11px;color:#cbd5e1;margin-bottom:2px}
+.drw-graph-insp-block p{margin:0}
+.drw-graph-insp-block.is-ai{background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.25)}
+.drw-graph-insp-list{display:flex;flex-direction:column;gap:5px}
+.drw-graph-hint{font-size:11px;color:var(--dsw-alias-label-secondary);padding:0 2px}
 `;
 
 
@@ -5273,6 +5321,462 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       ]);
     }
 
+/* ---- 75-graph.js ---- */
+    const GRAPH_COLORS = {
+      rose: '#fb7185',
+      sky: '#38bdf8',
+      emerald: '#34d399',
+      amber: '#fbbf24',
+    };
+
+    function ThemeGraph(props) {
+      const { themes = [], books = [], resolvedLinks = [], onOpenHighlight } = props;
+      const svgRef = useRef(null);
+      const [filter, setFilter] = useState('all'); // 'all' | 'notes' | 'doubts'
+      const [selectedId, setSelectedId] = useState('');
+      const [hoveredId, setHoveredId] = useState('');
+      const [zoom, setZoom] = useState(1);
+      const [pan, setPan] = useState({ x: 0, y: 0 });
+      const [, setTick] = useState(0);
+
+      const simRef = useRef({
+        nodes: [],
+        edges: [],
+        nodeMap: new Map(),
+        neighborMap: new Map(),
+        alpha: 0,
+        raf: 0,
+        drag: null,
+        panning: null,
+      });
+
+      // Build graph topology whenever themes, books, resolvedLinks, or filter changes
+      const topology = useMemo(() => {
+        const nodes = [];
+        const edges = [];
+        const nodeMap = new Map();
+        const neighborMap = new Map();
+
+        const addNeighbor = (a, b) => {
+          if (!neighborMap.has(a)) neighborMap.set(a, new Set());
+          if (!neighborMap.has(b)) neighborMap.set(b, new Set());
+          neighborMap.get(a).add(b);
+          neighborMap.get(b).add(a);
+        };
+
+        const addNode = (node) => {
+          if (nodeMap.has(node.id)) return nodeMap.get(node.id);
+          nodeMap.set(node.id, node);
+          nodes.push(node);
+          return node;
+        };
+
+        const cx = 440;
+        const cy = 260;
+
+        // 1. Collect items from themes (or fallback to books if no themes yet)
+        const themeList = Array.isArray(themes) && themes.length > 0 ? themes : [];
+        const itemKeep = (it) => {
+          if (!it) return false;
+          if (filter === 'notes') return Boolean((it.note && it.note.trim()) || (it.answer && it.answer.trim()));
+          if (filter === 'doubts') return it.color === 'sky' || /[？?]/.test(it.note || '');
+          return true;
+        };
+
+        const totalThemes = Math.max(1, themeList.length);
+        themeList.forEach((th, tIdx) => {
+          const filteredItems = (th.items || []).filter(itemKeep);
+          if (filteredItems.length === 0) return;
+          const angle = (tIdx / totalThemes) * Math.PI * 2 - Math.PI / 2;
+          const tx = cx + Math.cos(angle) * 165;
+          const ty = cy + Math.sin(angle) * 135;
+          const themeNodeId = 'theme:' + (th.id || th.title);
+          addNode({
+            id: themeNodeId,
+            kind: 'theme',
+            label: th.title || '主题',
+            r: Math.min(30, 20 + Math.sqrt(filteredItems.length) * 2),
+            x: tx,
+            y: ty,
+            vx: 0,
+            vy: 0,
+            data: th,
+            count: filteredItems.length,
+          });
+
+          filteredItems.forEach((it, iIdx) => {
+            const bookId = it.bookId || 'unknown';
+            const bookNodeId = 'book:' + bookId;
+            if (!nodeMap.has(bookNodeId)) {
+              const bAngle = ((nodes.length % 9) / 9) * Math.PI * 2;
+              addNode({
+                id: bookNodeId,
+                kind: 'book',
+                label: String(it.bookTitle || '未命名').replace(/\.[^.]+$/, '').slice(0, 12),
+                fullTitle: it.bookTitle || '未命名',
+                r: 17,
+                x: cx + Math.cos(bAngle) * 85,
+                y: cy + Math.sin(bAngle) * 75,
+                vx: 0,
+                vy: 0,
+                bookId,
+                items: [],
+              });
+            }
+            const bookNode = nodeMap.get(bookNodeId);
+            if (!bookNode.items.some((x) => x.highlightId === it.highlightId)) {
+              bookNode.items.push(it);
+            }
+
+            const hlNodeId = 'hl:' + bookId + '::' + it.highlightId;
+            const jitterA = ((iIdx + 1) * 2.39996) + tIdx;
+            const jitterR = 45 + (iIdx % 4) * 16;
+            const hasNote = Boolean(it.note && String(it.note).trim());
+            const hlNode = addNode({
+              id: hlNodeId,
+              kind: 'highlight',
+              label: String(it.text || it.note || '').slice(0, 18),
+              r: hasNote ? 9.5 : 6.8,
+              color: GRAPH_COLORS[it.color] || GRAPH_COLORS.amber,
+              hasNote,
+              x: tx + Math.cos(jitterA) * jitterR,
+              y: ty + Math.sin(jitterA) * jitterR,
+              vx: 0,
+              vy: 0,
+              data: it,
+              themes: [],
+            });
+            if (!hlNode.themes.includes(th.title)) hlNode.themes.push(th.title);
+
+            edges.push({ id: `${themeNodeId}->${hlNodeId}`, source: themeNodeId, target: hlNodeId, kind: 'theme', len: 88 });
+            addNeighbor(themeNodeId, hlNodeId);
+
+            const bookEdgeId = `${bookNodeId}->${hlNodeId}`;
+            if (!edges.some((e) => e.id === bookEdgeId)) {
+              edges.push({ id: bookEdgeId, source: bookNodeId, target: hlNodeId, kind: 'book', len: 68 });
+              addNeighbor(bookNodeId, hlNodeId);
+            }
+          });
+        });
+
+        // 2. Add explicit thought-links between highlights if both nodes exist
+        (Array.isArray(resolvedLinks) ? resolvedLinks : []).forEach((row) => {
+          const aId = 'hl:' + row.fromBook.id + '::' + row.fromHighlight.id;
+          const bId = 'hl:' + row.toBook.id + '::' + row.toHighlight.id;
+          if (nodeMap.has(aId) && nodeMap.has(bId)) {
+            edges.push({ id: `link:${aId}->${bId}`, source: aId, target: bId, kind: 'link', len: 75, relation: row.link && row.link.relation });
+            addNeighbor(aId, bId);
+          }
+        });
+
+        return { nodes, edges, nodeMap, neighborMap };
+      }, [themes, books, resolvedLinks, filter]);
+
+      // Run lightweight force-directed simulation
+      useEffect(() => {
+        const sim = simRef.current;
+        if (sim.raf) cancelAnimationFrame(sim.raf);
+
+        // Preserve positions for existing nodes when filtering/updating
+        const prevMap = sim.nodeMap;
+        topology.nodes.forEach((n) => {
+          const old = prevMap && prevMap.get(n.id);
+          if (old) {
+            n.x = old.x;
+            n.y = old.y;
+          }
+        });
+
+        sim.nodes = topology.nodes;
+        sim.edges = topology.edges;
+        sim.nodeMap = topology.nodeMap;
+        sim.neighborMap = topology.neighborMap;
+        sim.alpha = 1;
+
+        const step = () => {
+          const ns = sim.nodes;
+          const es = sim.edges;
+          const dragId = sim.drag && sim.drag.nodeId;
+
+          if (sim.alpha > 0.015 || dragId) {
+            const a = Math.max(sim.alpha, dragId ? 0.25 : 0);
+            // Center gravity
+            for (let i = 0; i < ns.length; i++) {
+              const n = ns[i];
+              if (n.id === dragId) continue;
+              n.vx += (440 - n.x) * 0.012 * a;
+              n.vy += (260 - n.y) * 0.012 * a;
+            }
+            // Pairwise repulsion & collision
+            for (let i = 0; i < ns.length; i++) {
+              const n1 = ns[i];
+              for (let j = i + 1; j < ns.length; j++) {
+                const n2 = ns[j];
+                let dx = n2.x - n1.x;
+                let dy = n2.y - n1.y;
+                let distSq = dx * dx + dy * dy;
+                if (distSq < 1) { dx = 0.7; dy = 0.7; distSq = 1; }
+                const dist = Math.sqrt(distSq);
+                const minDist = n1.r + n2.r + (n1.kind === 'highlight' && n2.kind === 'highlight' ? 10 : 22);
+                const repulse = ((n1.kind !== 'highlight' || n2.kind !== 'highlight') ? 2200 : 850) / Math.max(distSq, 60);
+                let fx = (dx / dist) * repulse * a;
+                let fy = (dy / dist) * repulse * a;
+                if (dist < minDist) {
+                  const push = (minDist - dist) * 0.35;
+                  fx += (dx / dist) * push;
+                  fy += (dy / dist) * push;
+                }
+                if (n1.id !== dragId) { n1.vx -= fx; n1.vy -= fy; }
+                if (n2.id !== dragId) { n2.vx += fx; n2.vy += fy; }
+              }
+            }
+            // Spring attraction on edges
+            for (let i = 0; i < es.length; i++) {
+              const e = es[i];
+              const s = sim.nodeMap.get(e.source);
+              const t = sim.nodeMap.get(e.target);
+              if (!s || !t) continue;
+              const dx = t.x - s.x;
+              const dy = t.y - s.y;
+              const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+              const strength = e.kind === 'link' ? 0.08 : e.kind === 'theme' ? 0.055 : 0.035;
+              const force = (dist - (e.len || 80)) * strength * a;
+              const fx = (dx / dist) * force;
+              const fy = (dy / dist) * force;
+              if (s.id !== dragId) { s.vx += fx; s.vy += fy; }
+              if (t.id !== dragId) { t.vx -= fx; t.vy -= fy; }
+            }
+            // Integrate & damp
+            for (let i = 0; i < ns.length; i++) {
+              const n = ns[i];
+              if (n.id === dragId) { n.vx = 0; n.vy = 0; continue; }
+              n.vx *= 0.80;
+              n.vy *= 0.80;
+              n.x = Math.max(30, Math.min(850, n.x + n.vx));
+              n.y = Math.max(30, Math.min(490, n.y + n.vy));
+            }
+            sim.alpha *= 0.965;
+            setTick((t) => (t + 1) % 1000000);
+          }
+          sim.raf = requestAnimationFrame(step);
+        };
+
+        sim.raf = requestAnimationFrame(step);
+        return () => { if (sim.raf) cancelAnimationFrame(sim.raf); };
+      }, [topology]);
+
+      const toGraphCoords = (clientX, clientY) => {
+        const el = svgRef.current;
+        if (!el) return { x: 440, y: 260 };
+        const rect = el.getBoundingClientRect();
+        const sx = ((clientX - rect.left) / Math.max(1, rect.width)) * 880;
+        const sy = ((clientY - rect.top) / Math.max(1, rect.height)) * 520;
+        return {
+          x: (sx - pan.x) / zoom,
+          y: (sy - pan.y) / zoom,
+        };
+      };
+
+      const onPointerDownSvg = (event) => {
+        if (event.target.closest && event.target.closest('.drw-gnode')) return;
+        simRef.current.panning = { startX: event.clientX, startY: event.clientY, origPanX: pan.x, origPanY: pan.y };
+      };
+
+      const onPointerMoveSvg = (event) => {
+        const sim = simRef.current;
+        if (sim.drag) {
+          const pt = toGraphCoords(event.clientX, event.clientY);
+          const node = sim.nodeMap.get(sim.drag.nodeId);
+          if (node) {
+            node.x = pt.x;
+            node.y = pt.y;
+            const moved = Math.hypot(event.clientX - sim.drag.startX, event.clientY - sim.drag.startY);
+            if (moved > 4) sim.drag.moved = true;
+            sim.alpha = Math.max(sim.alpha, 0.35);
+            setTick((t) => (t + 1) % 1000000);
+          }
+        } else if (sim.panning) {
+          const el = svgRef.current;
+          const rect = el ? el.getBoundingClientRect() : { width: 880, height: 520 };
+          const dx = ((event.clientX - sim.panning.startX) / Math.max(1, rect.width)) * 880;
+          const dy = ((event.clientY - sim.panning.startY) / Math.max(1, rect.height)) * 520;
+          setPan({ x: sim.panning.origPanX + dx, y: sim.panning.origPanY + dy });
+        }
+      };
+
+      const onPointerUpSvg = () => {
+        const sim = simRef.current;
+        const clickedNodeId = (sim.drag && !sim.drag.moved) ? sim.drag.nodeId : '';
+        sim.drag = null;
+        sim.panning = null;
+        if (clickedNodeId) {
+          setSelectedId((prev) => (prev === clickedNodeId ? '' : clickedNodeId));
+        }
+      };
+
+      const onWheelSvg = (event) => {
+        event.preventDefault();
+        const factor = event.deltaY < 0 ? 1.12 : 0.89;
+        setZoom((z) => Math.max(0.45, Math.min(2.6, Number((z * factor).toFixed(2)))));
+      };
+
+      const resetView = () => {
+        setZoom(1);
+        setPan({ x: 0, y: 0 });
+        simRef.current.alpha = 0.85;
+      };
+
+      const activeFocusId = hoveredId || selectedId;
+      const focusNeighbors = activeFocusId ? simRef.current.neighborMap.get(activeFocusId) : null;
+      const selectedNode = selectedId ? simRef.current.nodeMap.get(selectedId) : null;
+      const hoveredNode = hoveredId ? simRef.current.nodeMap.get(hoveredId) : null;
+
+      return h('div', { className: 'drw-graph-shell' }, [
+        h('div', { key: 'bar', className: 'drw-graph-bar' }, [
+          h('div', { key: 'filters', className: 'drw-graph-filters' }, [
+            ['all', '全部节点'],
+            ['notes', '仅看有笔记'],
+            ['doubts', '仅看疑惑'],
+          ].map(([key, label]) => h('button', {
+            key, type: 'button',
+            className: 'drw-graph-pill' + (filter === key ? ' is-active' : ''),
+            onClick: () => { setFilter(key); setSelectedId(''); },
+          }, label))),
+          h('div', { key: 'legend', className: 'drw-graph-legend' }, [
+            h('span', { key: 't' }, [h('i', { className: 'drw-gdot is-theme' }), '主题']),
+            h('span', { key: 'b' }, [h('i', { className: 'drw-gdot is-book' }), '书籍']),
+            h('span', { key: 'r' }, [h('i', { style: { background: GRAPH_COLORS.rose } }), '金句']),
+            h('span', { key: 's' }, [h('i', { style: { background: GRAPH_COLORS.sky } }), '疑惑']),
+            h('span', { key: 'e' }, [h('i', { style: { background: GRAPH_COLORS.emerald } }), '灵感']),
+            h('span', { key: 'a' }, [h('i', { style: { background: GRAPH_COLORS.amber } }), '重点']),
+          ]),
+          h('div', { key: 'zoom', className: 'drw-graph-zoom' }, [
+            h('button', { key: '-', type: 'button', title: '缩小', onClick: () => setZoom((z) => Math.max(0.45, Number((z - 0.15).toFixed(2)))) }, '－'),
+            h('button', { key: '+', type: 'button', title: '放大', onClick: () => setZoom((z) => Math.min(2.6, Number((z + 0.15).toFixed(2)))) }, '＋'),
+            h('button', { key: 'rst', type: 'button', title: '重置视角与布局', onClick: resetView }, '重置'),
+          ]),
+        ]),
+        h('div', { key: 'stage', className: 'drw-graph-stage' }, [
+          h('svg', {
+            key: 'svg',
+            ref: svgRef,
+            className: 'drw-graph-svg',
+            viewBox: '0 0 880 520',
+            onPointerDown: onPointerDownSvg,
+            onPointerMove: onPointerMoveSvg,
+            onPointerUp: onPointerUpSvg,
+            onPointerLeave: onPointerUpSvg,
+            onWheel: onWheelSvg,
+          }, [
+            h('g', { key: 'vp', transform: `translate(${pan.x} ${pan.y}) scale(${zoom})` }, [
+              h('g', { key: 'edges' }, simRef.current.edges.map((e) => {
+                const s = simRef.current.nodeMap.get(e.source);
+                const t = simRef.current.nodeMap.get(e.target);
+                if (!s || !t) return null;
+                const isConnected = activeFocusId && (e.source === activeFocusId || e.target === activeFocusId);
+                const dimmed = activeFocusId && !isConnected;
+                return h('line', {
+                  key: e.id,
+                  x1: s.x,
+                  y1: s.y,
+                  x2: t.x,
+                  y2: t.y,
+                  className: `drw-gedge is-${e.kind}${isConnected ? ' is-lit' : ''}${dimmed ? ' is-dim' : ''}`,
+                });
+              })),
+              h('g', { key: 'nodes' }, simRef.current.nodes.map((n) => {
+                const isFocus = n.id === activeFocusId;
+                const isNeighbor = focusNeighbors && focusNeighbors.has(n.id);
+                const dimmed = activeFocusId && !isFocus && !isNeighbor;
+                const showLabel = n.kind !== 'highlight' || isFocus || isNeighbor;
+                return h('g', {
+                  key: n.id,
+                  className: `drw-gnode is-${n.kind}${isFocus ? ' is-focus' : ''}${dimmed ? ' is-dim' : ''}`,
+                  transform: `translate(${n.x} ${n.y})`,
+                  onPointerDown: (event) => {
+                    event.stopPropagation();
+                    simRef.current.drag = { nodeId: n.id, startX: event.clientX, startY: event.clientY, moved: false };
+                  },
+                  onMouseEnter: () => setHoveredId(n.id),
+                  onMouseLeave: () => setHoveredId((prev) => (prev === n.id ? '' : prev)),
+                }, [
+                  n.kind === 'highlight' && n.hasNote && h('circle', { key: 'ring', r: n.r + 3.2, className: 'drw-gnote-ring' }),
+                  h('circle', {
+                    key: 'c',
+                    r: n.r,
+                    className: 'drw-gcircle',
+                    fill: n.kind === 'highlight' ? n.color : undefined,
+                  }),
+                  showLabel && h('text', {
+                    key: 'lbl',
+                    y: n.kind === 'highlight' ? -(n.r + 6) : n.r + 13,
+                    textAnchor: 'middle',
+                    className: 'drw-glabel',
+                  }, n.kind === 'theme' ? `${n.label} (${n.count})` : n.label),
+                ]);
+              })),
+            ]),
+          ]),
+          hoveredNode && hoveredNode.kind === 'highlight' && !selectedNode && h('div', { key: 'tip', className: 'drw-graph-tip' }, [
+            h('strong', { key: 'b' }, `${hoveredNode.data.bookTitle || '未命名'}${hoveredNode.data.chapterTitle ? ` · ${hoveredNode.data.chapterTitle}` : ''}`),
+            h('p', { key: 'q' }, `“${String(hoveredNode.data.text || '').slice(0, 110)}”`),
+            hoveredNode.data.note && h('p', { key: 'n', className: 'drw-graph-tip-note' }, `笔记：${String(hoveredNode.data.note).slice(0, 90)}`),
+          ]),
+          selectedNode && h('div', { key: 'insp', className: 'drw-graph-inspector' }, [
+            h('div', { key: 'ih', className: 'drw-graph-insp-head' }, [
+              h('span', { key: 'tag', className: 'drw-graph-insp-tag' },
+                selectedNode.kind === 'theme' ? '主题线索' : selectedNode.kind === 'book' ? '书目节点' : '划线批注'),
+              h('button', { key: 'x', type: 'button', className: 'drw-graph-insp-close', onClick: () => setSelectedId('') }, '✕'),
+            ]),
+            selectedNode.kind === 'highlight' && h(React.Fragment, { key: 'hl' }, [
+              h('strong', { key: 'bk', className: 'drw-graph-insp-title' }, selectedNode.data.bookTitle || '未命名'),
+              selectedNode.data.chapterTitle && h('span', { key: 'cp', className: 'drw-graph-insp-sub' }, selectedNode.data.chapterTitle),
+              h('blockquote', { key: 'qt', className: 'drw-graph-insp-quote' }, selectedNode.data.text || '（无摘录正文）'),
+              selectedNode.data.note && h('div', { key: 'nt', className: 'drw-graph-insp-block' }, [
+                h('strong', { key: 'l' }, '我的笔记'),
+                h('p', { key: 'v' }, selectedNode.data.note),
+              ]),
+              selectedNode.data.answer && h('div', { key: 'ai', className: 'drw-graph-insp-block is-ai' }, [
+                h('strong', { key: 'l' }, '✨ AI 解答'),
+                h('p', { key: 'v' }, selectedNode.data.answer),
+              ]),
+              h('button', {
+                key: 'go', type: 'button', className: 'drw-theme-btn',
+                onClick: () => onOpenHighlight && onOpenHighlight(selectedNode.data.bookId, selectedNode.data.highlightId),
+              }, '📖 跳转阅读原文'),
+            ]),
+            selectedNode.kind === 'theme' && h(React.Fragment, { key: 'th' }, [
+              h('strong', { key: 'tt', className: 'drw-graph-insp-title' }, selectedNode.data.title),
+              selectedNode.data.summary && h('p', { key: 'sm', className: 'drw-graph-insp-sub' }, selectedNode.data.summary),
+              selectedNode.data.evolution && h('p', { key: 'ev', className: 'drw-theme-evo' }, `演变脉络：${selectedNode.data.evolution}`),
+              h('div', { key: 'ls', className: 'drw-graph-insp-list' }, (selectedNode.data.items || []).slice(0, 8).map((it) => h('button', {
+                key: it.key || it.highlightId, type: 'button', className: 'drw-theme-item',
+                onClick: () => onOpenHighlight && onOpenHighlight(it.bookId, it.highlightId),
+              }, [
+                h('span', { key: 'm', className: 'drw-theme-item-meta' }, [
+                  h('span', { key: 'd', className: 'drw-dot', 'data-color': it.color || 'amber' }),
+                  h('span', { key: 'b' }, it.bookTitle || '未命名'),
+                ]),
+                h('span', { key: 't', className: 'drw-theme-item-quote' }, `“${String(it.text || it.note || '').slice(0, 65)}”`),
+              ]))),
+            ]),
+            selectedNode.kind === 'book' && h(React.Fragment, { key: 'bk' }, [
+              h('strong', { key: 'bt', className: 'drw-graph-insp-title' }, selectedNode.fullTitle || selectedNode.label),
+              h('span', { key: 'bc', className: 'drw-graph-insp-sub' }, `共 ${selectedNode.items.length} 条关联划线`),
+              h('div', { key: 'ls', className: 'drw-graph-insp-list' }, selectedNode.items.slice(0, 8).map((it) => h('button', {
+                key: it.highlightId, type: 'button', className: 'drw-theme-item',
+                onClick: () => onOpenHighlight && onOpenHighlight(it.bookId, it.highlightId),
+              }, [
+                h('span', { key: 't', className: 'drw-theme-item-quote' }, `“${String(it.text || it.note || '').slice(0, 75)}”`),
+                it.note && h('span', { key: 'n', className: 'drw-theme-item-note' }, `笔记：${it.note.slice(0, 50)}`),
+              ]))),
+            ]),
+          ]),
+        ]),
+        h('div', { key: 'hint', className: 'drw-graph-hint' }, '提示：可拖拽任意节点拉动连线、滚轮缩放、拖拽空白处平移，点击节点查看详情并跳转原文。'),
+      ]);
+    }
+
 /* ---- 80-library.js ---- */
     function UploadBox(props) {
       const { busy, onFiles } = props;
@@ -5610,6 +6114,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const [now, setNow] = useState(() => Date.now());
       const [themeData, setThemeData] = useState(() => themeClusters.get());
       const [expandedThemes, setExpandedThemes] = useState({});
+      const [themeView, setThemeView] = useState('graph');
       const t = props.t || tr;
       const spoilerOn = useSpoiler();
 
@@ -5820,22 +6325,45 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const themeSection = h('div', { key: 'theme-wrap', id: 'drw-shelf-themes', className: 'drw-theme-wrap' }, [
         h('div', { key: 'head', className: 'drw-shelf-section drw-theme-head' }, [
           h('div', { key: 'l', className: 'drw-theme-head-left' }, [
-            h('h3', { key: 't' }, '✨ 主题线索（跨书自动聚类）'),
+            h('h3', { key: 't' }, '✨ 主题线索（跨书知识图谱）'),
             h('span', { key: 'n' }, String((themeData.themes || []).length)),
             themeData.obsidianSynced && h('span', { key: 'ob', className: 'drw-ai-ob', title: '已同步至 Obsidian Notes/思想线索' }, 'OB ✓'),
           ]),
-          h('button', {
-            key: 'btn',
-            type: 'button',
-            className: 'drw-theme-btn',
-            disabled: !!themeData.loading,
-            onClick: () => themeClusters.cluster(books),
-          }, themeData.loading ? '聚类分析中…' : (themeData.themes && themeData.themes.length ? '✨ 重新聚类生成主题线索' : '✨ 生成主题线索')),
+          h('div', { key: 'r', className: 'drw-theme-actions' }, [
+            (themeData.themes && themeData.themes.length > 0) && h('div', { key: 'seg', className: 'drw-theme-seg' }, [
+              h('button', {
+                key: 'g', type: 'button',
+                className: themeView === 'graph' ? 'is-active' : '',
+                onClick: () => setThemeView('graph'),
+              }, '🕸️ 图谱视图'),
+              h('button', {
+                key: 'c', type: 'button',
+                className: themeView === 'cards' ? 'is-active' : '',
+                onClick: () => setThemeView('cards'),
+              }, '📋 卡片视图'),
+            ]),
+            h('button', {
+              key: 'btn',
+              type: 'button',
+              className: 'drw-theme-btn',
+              disabled: !!themeData.loading,
+              onClick: () => themeClusters.cluster(books),
+            }, themeData.loading ? '聚类分析中…' : (themeData.themes && themeData.themes.length ? '✨ 重新聚类生成' : '✨ 生成主题图谱')),
+          ]),
         ]),
         themeData.error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, themeData.error),
         (!themeData.themes || themeData.themes.length === 0)
-          ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题线索」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，提炼思考演变并同步到 Obsidian（Notes/思想线索）。')
-          : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
+          ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题图谱」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，生成可拖拽交互的知识连线图谱并同步到 Obsidian。')
+          : (themeView === 'graph'
+            ? h(ThemeGraph, {
+              key: 'graph',
+              themes: themeData.themes,
+              books,
+              resolvedLinks,
+              onOpenHighlight: openFromShelf,
+              loading: themeData.loading,
+            })
+            : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
             const items = Array.isArray(th.items) ? th.items : [];
             const isOpen = !!expandedThemes[th.id];
             const visibleItems = isOpen ? items : items.slice(0, 4);
@@ -5871,7 +6399,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
                 onClick: () => setExpandedThemes((prev) => ({ ...prev, [th.id]: !isOpen })),
               }, isOpen ? '收起' : `展开全部 ${items.length} 条`),
             ]);
-          })),
+          }))),
       ]);
 
       const currentNote = current ? lastNoteOf(current) : undefined;
