@@ -392,7 +392,7 @@ export function apply(ctx) {
           otherHighlights ? `\n本书已有其他划线：\n${otherHighlights}` : '',
           vaultNotes ? `\nObsidian 知识库现有笔记：\n${vaultNotes}` : '',
           '\n请严格返回合法 JSON（不要 markdown 代码块），格式：',
-          '{"answer":"只要读者写了笔记或问题（无论红线还是蓝线），优先直接回应并解答读者的笔记与疑问（160字内）；若读者未写笔记：蓝线请结合已读上下文解释难点，红线请给出1-2句凝练的核心提炼与延伸思考（100字内）","links":[{"target":"关联的笔记标题或书名/章节","relation":"呼应|对比|补充|解答","reason":"一句话说明这两处思想如何关联"}]}',
+          '{"answer":"只要读者写了笔记或问题（无论红线还是蓝线），直接回应并解答读者的笔记与疑问（160字内）；若未写笔记：仅蓝色疑惑需要结合已读上下文解释难点，红色金句及其他无笔记划线请固定返回空字符串 \"\"","links":[{"target":"关联的笔记标题或书名/章节","relation":"呼应|对比|补充|解答","reason":"一句话说明这两处思想如何关联"}]}',
         ].filter(Boolean).join('\n')
 
         const ctrl = new AbortController()
@@ -443,7 +443,7 @@ export function apply(ctx) {
           const jsonText = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
           const parsed = JSON.parse(jsonText)
           if (parsed && typeof parsed === 'object') {
-            answer = asString(parsed.answer, 1200).trim()
+            answer = (highlight.color === 'sky' || String(highlight.note || '').trim()) ? asString(parsed.answer, 1200).trim() : ''
             if (Array.isArray(parsed.links)) {
               links = parsed.links.slice(0, 3).map((lk) => ({
                 target: asString(lk && lk.target, 120),
