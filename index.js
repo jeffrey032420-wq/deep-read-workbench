@@ -392,7 +392,7 @@ export function apply(ctx) {
           otherHighlights ? `\n本书已有其他划线：\n${otherHighlights}` : '',
           vaultNotes ? `\nObsidian 知识库现有笔记：\n${vaultNotes}` : '',
           '\n请严格返回合法 JSON（不要 markdown 代码块），格式：',
-          '{"answer":"如果是蓝色疑惑或有疑问笔记，结合已读上下文给出简洁清晰的解答（150字内）；如果是红色金句或普通重点，给出1-2句凝练的核心提炼与延伸思考（100字内）","links":[{"target":"关联的笔记标题或书名/章节","relation":"呼应|对比|补充|解答","reason":"一句话说明这两处思想如何关联"}]}',
+          '{"answer":"只要读者写了笔记或问题（无论红线还是蓝线），优先直接回应并解答读者的笔记与疑问（160字内）；若读者未写笔记：蓝线请结合已读上下文解释难点，红线请给出1-2句凝练的核心提炼与延伸思考（100字内）","links":[{"target":"关联的笔记标题或书名/章节","relation":"呼应|对比|补充|解答","reason":"一句话说明这两处思想如何关联"}]}',
         ].filter(Boolean).join('\n')
 
         const ctrl = new AbortController()
