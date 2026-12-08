@@ -826,6 +826,76 @@
       };
     })();
 
+    const themeClusters = (() => {
+      let state = { updatedAt: 0, totalItems: 0, themes: [], obsidianSynced: false, loading: false, error: '' };
+      const listeners = new Set();
+      const emit = () => { listeners.forEach((fn) => { try { fn(state); } catch {} }); };
+
+      async function load() {
+        try {
+          const res = await fetch(`${HOST_ROUTE}?themes=1`);
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              ...state,
+              updatedAt: json.updatedAt || 0,
+              totalItems: json.totalItems || 0,
+              themes: Array.isArray(json.themes) ? json.themes : [],
+              obsidianSynced: !!json.obsidianSynced,
+              error: '',
+            };
+            emit();
+          }
+        } catch {}
+      }
+
+      async function cluster(allBooks) {
+        state = { ...state, loading: true, error: '' };
+        emit();
+        try {
+          const payloadBooks = (Array.isArray(allBooks) ? allBooks : []).map((b) => ({
+            id: b.id,
+            title: b.title || b.name,
+            name: b.name,
+            highlights: Array.isArray(b.highlights) ? b.highlights : [],
+          }));
+          const res = await fetch(HOST_ROUTE, {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              op: 'clusterThemes',
+              sessionId: bridge.sessionId || 'default',
+              books: payloadBooks,
+            }),
+          });
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              updatedAt: json.updatedAt || Date.now(),
+              totalItems: json.totalItems || 0,
+              themes: Array.isArray(json.themes) ? json.themes : [],
+              obsidianSynced: !!json.obsidianSynced,
+              loading: false,
+              error: '',
+            };
+          } else {
+            state = { ...state, loading: false, error: (json && json.error) || '聚类失败' };
+          }
+        } catch (err) {
+          state = { ...state, loading: false, error: String(err && err.message || err) };
+        }
+        emit();
+        return state;
+      }
+
+      return {
+        get: () => state,
+        load,
+        cluster,
+        subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      };
+    })();
+
     function addHighlight(bookId, highlight) {
       const book = library.get(bookId);
       if (!book) return undefined;

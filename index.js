@@ -17,6 +17,7 @@ const SYNC_ROUTE = '/dsh-deep-read-workbench/sync'
 const SHARED_DIR = process.env.DRW_SHARED_DIR || 'C:\\Users\\梁泽丰\\Documents\\deepseek-harness\\shared-library'
 const OBSIDIAN_VAULT = process.env.DRW_OBSIDIAN_VAULT || 'C:\\Users\\梁泽丰\\Documents\\Obsidian Vault'
 const AI_INSIGHTS_FILE = join(SHARED_DIR, 'ai-insights.json')
+const THEMES_FILE = join(SHARED_DIR, 'themes.json')
 const MAX_CHAPTERS = 600
 const MAX_CHAPTER_CHARS = 60000
 const MAX_CONTEXT_CHARS = 24000
@@ -345,6 +346,271 @@ export function apply(ctx) {
     return true
   }
 
+  function readThemes() {
+    try {
+      if (!existsSync(THEMES_FILE)) return { updatedAt: 0, themes: [] }
+      const raw = JSON.parse(readFileSync(THEMES_FILE, 'utf8'))
+      return raw && Array.isArray(raw.themes) ? raw : { updatedAt: 0, themes: [] }
+    } catch { return { updatedAt: 0, themes: [] } }
+  }
+
+  function writeThemes(data) {
+    ensureShared()
+    writeFileSync(THEMES_FILE, JSON.stringify(data || { updatedAt: 0, themes: [] }, null, 2), 'utf8')
+  }
+
+  /**
+   * Sync clustered theme threads to Obsidian Vault (`Notes/思想线索/`).
+   */
+  function syncThemesToObsidian(themesData) {
+    if (!OBSIDIAN_VAULT || !existsSync(OBSIDIAN_VAULT)) return false
+    const themes = Array.isArray(themesData && themesData.themes) ? themesData.themes : []
+    const dir = join(OBSIDIAN_VAULT, 'Notes', '思想线索')
+    if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+    const today = new Date().toISOString().slice(0, 10)
+    const overviewLines = [
+      '---',
+      'type: theme-index',
+      `updated: ${today}`,
+      'tags:',
+      '  - deep-read',
+      '  - theme-threads',
+      '---',
+      '# 思想线索总览',
+      '',
+      `> 最近聚类时间：${themesData && themesData.updatedAt ? new Date(themesData.updatedAt).toLocaleString('zh-CN') : today} · 共 ${themes.length} 条主题线索`,
+      '',
+    ]
+    for (const th of themes) {
+      const safeName = sanitizeFileName(th.title || '未命名主题') || '未命名主题'
+      overviewLines.push(`## [[${safeName}]]（${(th.items || []).length} 条）`)
+      if (th.summary) overviewLines.push(`- **核心关注**：${th.summary}`)
+      if (th.evolution) overviewLines.push(`- **思考演变**：${th.evolution}`)
+      overviewLines.push('')
+
+      const itemBlocks = (th.items || []).map((it, idx) => {
+        const bookRef = it.bookTitle ? `[[${sanitizeFileName(it.bookTitle)}]]` : '未知书目'
+        const roleTag = it.color === 'rose' ? '🔴 金句' : it.color === 'sky' ? '🔵 疑惑' : it.color === 'emerald' ? '🟢 灵感' : '🟡 重点'
+        const lines = [
+          `### ${idx + 1}. ${bookRef}${it.chapterTitle ? ` · ${it.chapterTitle}` : ''}（${roleTag}）`,
+          `> ${String(it.text || '').trim().replace(/\r?\n/g, '\n> ')}`,
+        ]
+        if (it.note) lines.push(`- **我的笔记**：${it.note}`)
+        if (it.answer) lines.push(`- **✨ AI 解答**：${it.answer}`)
+        return lines.join('\n')
+      }).join('\n\n')
+
+      const themeMd = [
+        '---',
+        'type: theme-thread',
+        `title: "${String(th.title || safeName).replace(/"/g, '\\"')}"`,
+        `updated: ${today}`,
+        'tags:',
+        '  - deep-read',
+        '  - theme-thread',
+        '---',
+        `# ${th.title || safeName}`,
+        '',
+        th.summary ? `> **主题摘要**：${th.summary}` : '',
+        th.evolution ? `> **阶段演变**：${th.evolution}` : '',
+        '',
+        '## 跨书线索脉络',
+        '',
+        itemBlocks || '_暂无条目_',
+        '',
+      ].filter((v) => v !== undefined).join('\n')
+      writeFileSync(join(dir, `${safeName}.md`), themeMd, 'utf8')
+    }
+    writeFileSync(join(dir, '主题总览.md'), overviewLines.join('\n'), 'utf8')
+    return true
+  }
+
+  /**
+   * Call active DSH LLM provider and parse a JSON object from its response.
+   */
+  async function invokeLlmJson(ctx, { prompt, system, purpose, maxTokens = 700, timeoutMs = 45000 }) {
+    const llm = ctx.get('llm')
+    if (!llm || typeof llm.prepareCall !== 'function') return null
+    const routes = []
+    const defModel = ctx.get('agentDefaultModel')
+    if (defModel && typeof defModel.get === 'function') {
+      try {
+        const r = await defModel.get()
+        if (r && r.provider && r.model) routes.push(r)
+      } catch {}
+    }
+    if (typeof llm.listProviders === 'function') {
+      const providers = llm.listProviders() || []
+      const ordered = providers.slice().sort((a, b) => (String(a.id).includes('api-key') ? -1 : 0) - (String(b.id).includes('api-key') ? -1 : 0))
+      for (const p of ordered) {
+        try {
+          const models = await llm.listModels(p.id)
+          const chat = (models || []).find((m) => String(m.id).includes('chat')) || (models && models[0])
+          if (chat && !routes.some((r) => r.provider === p.id && r.model === chat.id)) {
+            routes.push({ provider: p.id, model: chat.id })
+          }
+        } catch {}
+      }
+    }
+    if (routes.length === 0) throw new Error('no active LLM provider/model')
+    let lastErr = null
+    for (const route of routes) {
+      const ctrl = new AbortController()
+      const timer = setTimeout(() => ctrl.abort(), timeoutMs)
+      try {
+        const call = await llm.prepareCall({ provider: route.provider, model: route.model, maxTokens }, ctrl.signal)
+        const userMsg = {
+          id: randomUUID(),
+          role: 'user',
+          content: [{ type: 'text', text: prompt }],
+          createdAt: Date.now(),
+          source: { kind: 'deep-read-ai' },
+        }
+        const options = {
+          ...call.config,
+          messages: [userMsg],
+          system,
+          purpose,
+          signal: ctrl.signal,
+        }
+        let deltaText = ''
+        let blockText = ''
+        for await (const chunk of call.stream(options)) {
+          if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+            deltaText += chunk.text
+          } else if (chunk && chunk.type === 'block-end' && chunk.block && chunk.block.type === 'text' && typeof chunk.block.text === 'string') {
+            blockText += chunk.block.text
+          }
+        }
+        const raw = (blockText || deltaText).trim()
+        if (!raw) throw new Error('empty LLM response')
+        const stripped = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+        const objMatch = stripped.match(/\{[\s\S]*\}/)
+        const jsonText = objMatch ? objMatch[0] : stripped
+        const parsed = JSON.parse(jsonText)
+        if (parsed && typeof parsed === 'object') return parsed
+      } catch (err) {
+        lastErr = err
+      } finally {
+        clearTimeout(timer)
+      }
+    }
+    if (lastErr) throw lastErr
+    return null
+  }
+
+  /**
+   * Cluster all highlights & notes across books into recurring themes with evolution notes.
+   */
+  async function clusterThemesWithAi(ctx, books) {
+    const insightsStore = readAiInsights()
+    const allItems = []
+    for (const b of (Array.isArray(books) ? books : [])) {
+      if (!b || !b.id) continue
+      const bookTitle = asString(b.title || b.name, 160).replace(/\.[^.]+$/, '').trim() || '未命名书目'
+      const bookInsights = insightsStore[b.id] || {}
+      for (const h of (Array.isArray(b.highlights) ? b.highlights : [])) {
+        if (!h || !h.id) continue
+        const text = asString(h.text, 600).trim()
+        const note = asString(h.note, 600).trim()
+        if (!text && !note) continue
+        const ins = bookInsights[h.id] || {}
+        allItems.push({
+          key: `${b.id}::${h.id}`,
+          bookId: asString(b.id, 160),
+          bookTitle,
+          highlightId: asString(h.id, 160),
+          color: asString(h.color, 20) || 'amber',
+          text,
+          note,
+          answer: asString(ins.answer, 400).trim(),
+          chapterIndex: asInt(h.chapterIndex, 0),
+          chapterTitle: asString(h.chapterTitle, 120),
+          createdAt: asInt(h.createdAt, 0) || Date.now(),
+        })
+      }
+    }
+    allItems.sort((a, b) => a.createdAt - b.createdAt)
+    if (allItems.length === 0) {
+      const emptyData = { updatedAt: Date.now(), totalItems: 0, themes: [], obsidianSynced: syncThemesToObsidian({ themes: [] }) }
+      writeThemes(emptyData)
+      return emptyData
+    }
+
+    const recentItems = allItems.slice(-80)
+    const compactList = recentItems.map((it, idx) => ({
+      i: idx,
+      book: it.bookTitle,
+      color: it.color,
+      date: new Date(it.createdAt).toISOString().slice(0, 10),
+      text: it.text.slice(0, 120),
+      note: it.note.slice(0, 100),
+    }))
+
+    let themes = []
+    try {
+      const parsed = await invokeLlmJson(ctx, {
+        prompt: [
+          '请将以下跨书划线与读者笔记按「核心思想主题 / 关注点」聚类为 3 到 7 个主题线索（若条目很少可 1-3 个）。',
+          '要求：',
+          '1. 每个主题包含：title（简短凝练的中文主题名，4-12字）、summary（1-2句概括读者在这个主题上关注什么/反复追问什么）、evolution（1句观察读者在不同书或时间先后上的思考变化或延伸）、indices（属于该主题的条目编号 i 的整数数组）。',
+          '2. 尽量覆盖所有条目，按时间脉络组织。',
+          '3. 只返回纯 JSON：{ "themes": [ { "title": "...", "summary": "...", "evolution": "...", "indices": [0, 1] } ] }',
+          '',
+          `条目列表（共 ${compactList.length} 条）：`,
+          JSON.stringify(compactList),
+        ].join('\n'),
+        system: '你是个人知识图谱与阅读思想线索整理助手。擅长从跨书划线、疑问与笔记中提炼长期主题与思考演变，只返回纯 JSON。',
+        purpose: 'deep-read-theme-cluster',
+        maxTokens: 2000,
+        timeoutMs: 60000,
+      })
+      if (parsed && Array.isArray(parsed.themes)) {
+        themes = parsed.themes.map((th) => {
+          const indices = Array.isArray(th.indices) ? th.indices : (Array.isArray(th.keys) ? th.keys : [])
+          const items = indices.map((idx) => {
+            const num = typeof idx === 'number' ? idx : (/^\d+$/.test(String(idx).trim()) ? Number(idx) : -1)
+            return num >= 0 ? recentItems[num] : recentItems.find((it) => it.key === idx)
+          }).filter(Boolean)
+          return {
+            id: randomUUID().slice(0, 8),
+            title: asString(th.title, 40) || '未命名线索',
+            summary: asString(th.summary, 300),
+            evolution: asString(th.evolution, 300),
+            items,
+          }
+        }).filter((th) => th.items.length > 0)
+      }
+    } catch (err) {
+      console.warn('[drw-themes] LLM cluster fallback:', err && (err.message || err))
+    }
+
+    // Fallback grouping when LLM is unavailable (e.g. smoke tests or offline)
+    if (themes.length === 0) {
+      const byRole = [
+        { id: 'doubts', title: '疑问与待解线索', summary: '阅读中标注为疑惑或写有追问的片段集合。', evolution: '按阅读时间顺序记录问题轨迹。', filter: (it) => it.color === 'sky' || /[？?]/.test(it.note) },
+        { id: 'notes', title: '个人思考与批注', summary: '写有个人感想、联想与评注的重点片段。', evolution: '从单点批注逐步串联为跨书思考。', filter: (it) => Boolean(it.note) },
+        { id: 'quotes', title: '金句与核心摘录', summary: '各本书中标记为金句或重点的核心句段。', evolution: '构成阅读审美与观念底座。', filter: () => true },
+      ]
+      const used = new Set()
+      for (const grp of byRole) {
+        const items = allItems.filter((it) => !used.has(it.key) && grp.filter(it))
+        items.forEach((it) => used.add(it.key))
+        if (items.length > 0) themes.push({ id: grp.id, title: grp.title, summary: grp.summary, evolution: grp.evolution, items })
+      }
+    }
+
+    const result = {
+      updatedAt: Date.now(),
+      totalItems: allItems.length,
+      themes,
+      obsidianSynced: false,
+    }
+    result.obsidianSynced = syncThemesToObsidian(result)
+    writeThemes(result)
+    return result
+  }
+
   const aiQueue = []
   let aiRunning = false
 
@@ -517,6 +783,11 @@ export function apply(ctx) {
           const bookId = asString(url.searchParams.get('bookId'), 160)
           const store = readAiInsights()
           writeJson(response, 200, { ok: true, insights: (bookId && store[bookId]) || {} })
+          return
+        }
+        if (url.searchParams.get('themes') === '1') {
+          const data = readThemes()
+          writeJson(response, 200, { ok: true, ...data })
           return
         }
         const wanted = url.searchParams.get('session')
@@ -701,6 +972,16 @@ export function apply(ctx) {
         })
         pumpAiQueue().catch(() => {})
         writeJson(response, 200, { ok: true, queued: true })
+        return
+      }
+
+      if (body.op === 'clusterThemes') {
+        try {
+          const data = await clusterThemesWithAi(ctx, body.books)
+          writeJson(response, 200, { ok: true, ...data })
+        } catch (error) {
+          writeJson(response, 500, { ok: false, error: String(error && error.message || error) })
+        }
         return
       }
 

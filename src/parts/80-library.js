@@ -332,12 +332,18 @@
       const importRef = useRef(null);
       const uploadRef = useRef(null);
       const [now, setNow] = useState(() => Date.now());
+      const [themeData, setThemeData] = useState(() => themeClusters.get());
+      const [expandedThemes, setExpandedThemes] = useState({});
       const t = props.t || tr;
       const spoilerOn = useSpoiler();
 
       useEffect(() => {
         const timer = setInterval(() => setNow(Date.now()), 60 * 1000);
         return () => clearInterval(timer);
+      }, []);
+      useEffect(() => {
+        themeClusters.load();
+        return themeClusters.subscribe(setThemeData);
       }, []);
       useEffect(() => {
         const requested = navigation && navigation.params && navigation.params.tab;
@@ -535,6 +541,63 @@
         backupNotice && h('div', { key: 'notice', className: 'drw-backup-notice', role: 'status' }, backupNotice),
       ]);
 
+      const themeSection = h('div', { key: 'theme-wrap', id: 'drw-shelf-themes', className: 'drw-theme-wrap' }, [
+        h('div', { key: 'head', className: 'drw-shelf-section drw-theme-head' }, [
+          h('div', { key: 'l', className: 'drw-theme-head-left' }, [
+            h('h3', { key: 't' }, '✨ 主题线索（跨书自动聚类）'),
+            h('span', { key: 'n' }, String((themeData.themes || []).length)),
+            themeData.obsidianSynced && h('span', { key: 'ob', className: 'drw-ai-ob', title: '已同步至 Obsidian Notes/思想线索' }, 'OB ✓'),
+          ]),
+          h('button', {
+            key: 'btn',
+            type: 'button',
+            className: 'drw-theme-btn',
+            disabled: !!themeData.loading,
+            onClick: () => themeClusters.cluster(books),
+          }, themeData.loading ? '聚类分析中…' : (themeData.themes && themeData.themes.length ? '✨ 重新聚类生成主题线索' : '✨ 生成主题线索')),
+        ]),
+        themeData.error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, themeData.error),
+        (!themeData.themes || themeData.themes.length === 0)
+          ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题线索」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，提炼思考演变并同步到 Obsidian（Notes/思想线索）。')
+          : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
+            const items = Array.isArray(th.items) ? th.items : [];
+            const isOpen = !!expandedThemes[th.id];
+            const visibleItems = isOpen ? items : items.slice(0, 4);
+            return h('div', { key: th.id || th.title, className: 'drw-theme-card' }, [
+              h('div', { key: 'ch', className: 'drw-theme-card-head' }, [
+                h('strong', { key: 'tt', className: 'drw-theme-title' }, th.title),
+                h('span', { key: 'cnt', className: 'drw-theme-count' }, `${items.length} 条`),
+              ]),
+              th.summary && h('p', { key: 'sum', className: 'drw-theme-summary' }, th.summary),
+              th.evolution && h('p', { key: 'evo', className: 'drw-theme-evo' }, `演变脉络：${th.evolution}`),
+              h('div', { key: 'items', className: 'drw-theme-items' }, visibleItems.map((it) => {
+                const role = it.color === 'rose' ? '红·金句' : it.color === 'sky' ? '蓝·疑惑' : it.color === 'emerald' ? '绿·灵感' : '黄·重点';
+                return h('button', {
+                  key: it.key || it.highlightId,
+                  type: 'button',
+                  className: 'drw-theme-item',
+                  onClick: () => openFromShelf(it.bookId, it.highlightId),
+                }, [
+                  h('span', { key: 'meta', className: 'drw-theme-item-meta' }, [
+                    h('span', { key: 'dot', className: 'drw-dot', 'data-color': it.color || 'amber' }),
+                    h('span', { key: 'bk' }, it.bookTitle || '未命名书目'),
+                    it.chapterTitle && h('span', { key: 'cp' }, `· ${it.chapterTitle}`),
+                    h('span', { key: 'rl', className: 'drw-theme-role' }, role),
+                  ]),
+                  it.text && h('span', { key: 'qt', className: 'drw-theme-item-quote' }, `“${it.text.slice(0, 90)}${it.text.length > 90 ? '…' : ''}”`),
+                  it.note && h('span', { key: 'nt', className: 'drw-theme-item-note' }, `笔记：${it.note.slice(0, 80)}${it.note.length > 80 ? '…' : ''}`),
+                ]);
+              })),
+              items.length > 4 && h('button', {
+                key: 'more',
+                type: 'button',
+                className: 'drw-theme-more',
+                onClick: () => setExpandedThemes((prev) => ({ ...prev, [th.id]: !isOpen })),
+              }, isOpen ? '收起' : `展开全部 ${items.length} 条`),
+            ]);
+          })),
+      ]);
+
       const currentNote = current ? lastNoteOf(current) : undefined;
       const heroQuote = currentNote && currentNote.text ? currentNote.text : t('shelf.noQuote');
       const heroAge = current && current.lastOpenedAt ? formatAge(current.lastOpenedAt, t, now) : '';
@@ -616,7 +679,7 @@
             onClick: () => {
               setRailSection('links');
               if (shelfMode !== 'library') fullShelf.show('library');
-              setTimeout(() => scrollShelf('drw-shelf-links'), 40);
+              setTimeout(() => scrollShelf('drw-shelf-themes'), 40);
             },
           }, h(Icon, { key: 'i', name: 'link', size: 15 }), '思想关联'),
         ]),
@@ -708,6 +771,7 @@
                     accept: '.epub,.pdf,.md,.txt,.csv', style: { display: 'none' },
                     onChange: (event) => { addFiles(event.target.files); event.target.value = ''; },
                   }),
+                  themeSection,
                   h('div', { key: 'lsec', id: 'drw-shelf-links', className: 'drw-shelf-section' }, [
                     h('h3', { key: 't' }, t('library.links')),
                     h('span', { key: 'n' }, String(resolvedLinks.length)),
@@ -815,6 +879,7 @@
                   onChange: (event) => { addFiles(event.target.files); event.target.value = ''; },
                 }),
               ]),
+              themeSection,
               h('div', { key: 'lsec', id: 'drw-shelf-links', className: 'drw-shelf-section' }, [
                 h('h3', { key: 't' }, t('library.links')),
                 h('span', { key: 'n' }, String(resolvedLinks.length)),
