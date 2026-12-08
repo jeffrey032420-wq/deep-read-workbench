@@ -657,7 +657,7 @@
             ]),
             h('div', { key: 'a', className: 'drw-shelf-actions' }, [
               h('button', { key: 'c', type: 'button', className: 'drw-shelf-primary', onClick: () => onOpen(current) }, t('shelf.continue')),
-              h('button', { key: 'n', type: 'button', className: 'drw-shelf-link', onClick: () => (currentNote ? openFromShelf(current.id, currentNote.id) : scrollShelf('drw-shelf-cards')) },
+              h('button', { key: 'n', type: 'button', className: 'drw-shelf-link', onClick: () => (currentNote ? openFromShelf(current.id, currentNote.id) : (setRailSection('marks'), fullShelf.show('marks'))) },
                 highlightTotal > 0 ? '查看 ' + highlightTotal + ' 条标注' : t('shelf.openNotes')),
               !full && h('button', { key: 'f', type: 'button', className: 'drw-shelf-link', onClick: () => fullShelf.show() }, t('shelf.full')),
             ]),
@@ -688,23 +688,19 @@
         h('nav', { key: 'nav', className: 'drw-shelf-nav' }, [
           h('button', {
             key: 's', type: 'button', className: railSection === 'library' ? 'is-active' : '',
-            onClick: () => { setRailSection('library'); fullShelf.show('library'); },
+            onClick: () => { setRailSection('library'); fullShelf.show('library'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'bookOpen', size: 15 }), '全部书籍'),
           h('button', {
             key: 'c', type: 'button', className: railSection === 'marks' ? 'is-active' : '',
-            onClick: () => { setRailSection('marks'); fullShelf.show('marks'); },
+            onClick: () => { setRailSection('marks'); fullShelf.show('marks'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'highlighter', size: 15 }), '划线汇总'),
           h('button', {
             key: 'n', type: 'button', className: railSection === 'note' ? 'is-active' : '',
-            onClick: () => { setRailSection('note'); fullShelf.show('note'); },
+            onClick: () => { setRailSection('note'); fullShelf.show('note'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'note', size: 15 }), '想法批注'),
           h('button', {
             key: 'l', type: 'button', className: railSection === 'links' ? 'is-active' : '',
-            onClick: () => {
-              setRailSection('links');
-              if (shelfMode !== 'library') fullShelf.show('library');
-              setTimeout(() => scrollShelf('drw-shelf-themes'), 40);
-            },
+            onClick: () => { setRailSection('links'); fullShelf.show('links'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'link', size: 15 }), '思想关联'),
         ]),
         h('div', { key: 'foot', className: 'drw-shelf-rail-foot' }, [
@@ -756,58 +752,62 @@
             h('div', { key: 'scroll', className: 'drw-scroll' }, [
               h('div', { key: 'body', className: 'drw-page-body' }, [
                 h('div', { key: 'shelf', className: 'drw-shelf' }, [
-                  shelfMode === 'library' && !needle && shelfHero,
                   error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, error),
-                  shelfMode === 'library' && h('div', { key: 'shelf-head', className: 'drw-shelf-section' }, [
-                    h('h3', { key: 't' }, '全部书籍'),
-                    h('span', { key: 'n' }, String(visibleBooks.length)),
-                  ]),
-                  shelfMode === 'library' && (visibleBooks.length === 0
-                    ? h('div', { key: 'empty', className: 'drw-empty' }, [
-                      h('span', { key: 'i', className: 'drw-empty-icon' }, h(Icon, { name: needle ? 'search' : 'bookOpen', size: 21 })),
-                      h('span', { key: 't' }, t(needle ? 'search.noMatch' : 'library.empty')),
-                    ])
-                    : h('div', { key: 'rows', className: 'drw-shelf-list', 'data-view': shelfView, role: 'list' }, [
-                      ...shelfRows,
-                      shelfView === 'spine' && h('button', {
-                        key: 'add-spine', type: 'button', className: 'drw-spine-add',
-                        onClick: () => uploadRef.current && uploadRef.current.click(),
-                      }, '＋ 放入新书'),
-                    ])),
-                  h('div', { key: 'cards-head', className: 'drw-shelf-section' }, [
-                    h('h3', { key: 't' }, shelfMode === 'marks' ? '全部划线句子' : shelfMode === 'note' ? '全部想法批注' : '最近笔记'),
-                    h('span', { key: 'n' }, String(filteredNotes.length)),
-                  ]),
-                  sorted.length > 1 && h('div', { key: 'filter', className: 'drw-filter' }, [
-                    h('button', { key: 'all', type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === 'all', onClick: () => setFilterBook('all') }, t('library.filterAll')),
-                    ...sorted.map((book) => h('button', {
-                      key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
-                      title: book.title || book.name, onClick: () => setFilterBook(book.id),
-                    }, (book.title || book.name).slice(0, 14))),
-                  ]),
-                  shelfCards.length > 0
-                    ? h('div', { key: 'cards', id: 'drw-shelf-cards', className: 'drw-shelf-cards' }, shelfCards)
-                    : h('div', { key: 'nempty', className: 'drw-state' }, t('library.noNotes')),
-                  shelfMode === 'library' && filteredNotes.length > 8 && h('div', { key: 'more-notes', style: { display: 'flex', justifyContent: 'flex-start', paddingTop: 4 } },
-                    h('button', { type: 'button', className: 'drw-shelf-link', onClick: () => { setRailSection('marks'); fullShelf.show('marks'); } }, '查看全部 ' + filteredNotes.length + ' 条标注 →')),
                   h('input', {
                     key: 'f', ref: uploadRef, type: 'file', multiple: true,
                     accept: '.epub,.pdf,.md,.txt,.csv', style: { display: 'none' },
                     onChange: (event) => { addFiles(event.target.files); event.target.value = ''; },
                   }),
-                  themeSection,
-                  h('div', { key: 'lsec', id: 'drw-shelf-links', className: 'drw-shelf-section' }, [
-                    h('h3', { key: 't' }, t('library.links')),
-                    h('span', { key: 'n' }, String(resolvedLinks.length)),
+                  shelfMode === 'library' && h(React.Fragment, { key: 'page-lib' }, [
+                    !needle && shelfHero,
+                    h('div', { key: 'shelf-head', className: 'drw-shelf-section' }, [
+                      h('h3', { key: 't' }, '全部书籍'),
+                      h('span', { key: 'n' }, String(visibleBooks.length)),
+                    ]),
+                    visibleBooks.length === 0
+                      ? h('div', { key: 'empty', className: 'drw-empty' }, [
+                        h('span', { key: 'i', className: 'drw-empty-icon' }, h(Icon, { name: needle ? 'search' : 'bookOpen', size: 21 })),
+                        h('span', { key: 't' }, t(needle ? 'search.noMatch' : 'library.empty')),
+                      ])
+                      : h('div', { key: 'rows', className: 'drw-shelf-list', 'data-view': shelfView, role: 'list' }, [
+                        ...shelfRows,
+                        shelfView === 'spine' && h('button', {
+                          key: 'add-spine', type: 'button', className: 'drw-spine-add',
+                          onClick: () => uploadRef.current && uploadRef.current.click(),
+                        }, '＋ 放入新书'),
+                      ]),
+                    backupTools,
                   ]),
-                  resolvedLinks.length === 0
-                    ? h('div', { key: 'lempty', className: 'drw-state' }, t('library.noLinks'))
-                    : h('div', { key: 'links', style: { display: 'flex', flexDirection: 'column', gap: 7 } }, resolvedLinks.map((row) => h(ThoughtLinkCard, {
-                      key: row.link.id, ...row,
-                      onOpen: (book, highlightId) => openFromShelf(book.id, highlightId),
-                      onRemove: (id) => links.remove(id),
-                    }))),
-                  backupTools,
+                  (shelfMode === 'marks' || shelfMode === 'note') && h(React.Fragment, { key: 'page-notes' }, [
+                    h('div', { key: 'cards-head', className: 'drw-shelf-section' }, [
+                      h('h3', { key: 't' }, shelfMode === 'marks' ? '全部划线句子' : '全部想法批注'),
+                      h('span', { key: 'n' }, String(filteredNotes.length)),
+                    ]),
+                    sorted.length > 1 && h('div', { key: 'filter', className: 'drw-filter' }, [
+                      h('button', { key: 'all', type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === 'all', onClick: () => setFilterBook('all') }, t('library.filterAll')),
+                      ...sorted.map((book) => h('button', {
+                        key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
+                        title: book.title || book.name, onClick: () => setFilterBook(book.id),
+                      }, (book.title || book.name).slice(0, 14))),
+                    ]),
+                    shelfCards.length > 0
+                      ? h('div', { key: 'cards', id: 'drw-shelf-cards', className: 'drw-shelf-cards' }, shelfCards)
+                      : h('div', { key: 'nempty', className: 'drw-state' }, t('library.noNotes')),
+                  ]),
+                  shelfMode === 'links' && h(React.Fragment, { key: 'page-links' }, [
+                    themeSection,
+                    h('div', { key: 'lsec', id: 'drw-shelf-links', className: 'drw-shelf-section' }, [
+                      h('h3', { key: 't' }, t('library.links')),
+                      h('span', { key: 'n' }, String(resolvedLinks.length)),
+                    ]),
+                    resolvedLinks.length === 0
+                      ? h('div', { key: 'lempty', className: 'drw-state' }, t('library.noLinks'))
+                      : h('div', { key: 'links', style: { display: 'flex', flexDirection: 'column', gap: 7 } }, resolvedLinks.map((row) => h(ThoughtLinkCard, {
+                        key: row.link.id, ...row,
+                        onOpen: (book, highlightId) => openFromShelf(book.id, highlightId),
+                        onRemove: (id) => links.remove(id),
+                      }))),
+                  ]),
                 ]),
               ]),
             ]),
