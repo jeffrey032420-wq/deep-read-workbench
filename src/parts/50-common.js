@@ -171,6 +171,11 @@
       const { book, onClose } = props;
       const [scope, setScope] = useState('chapter');
       const [hidden, setHidden] = useState({});
+      const [, bumpAi] = useState(0);
+      useEffect(() => {
+        aiInsights.loadBook(book.id);
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [book.id]);
       const current = Math.max(0, book.currentChapterIndex || 0);
       const all = (book.highlights || []).slice().sort((left, right) => (right.createdAt || 0) - (left.createdAt || 0));
       const list = all
@@ -203,27 +208,37 @@
         }))),
         h('div', { key: 'list', className: 'drw-rail-list' }, list.length === 0
           ? h('div', { key: 'empty', className: 'drw-rail-empty' }, tr(scope === 'chapter' ? 'rail.empty' : 'rail.allEmpty'))
-          : list.map((highlight) => h('div', {
-            key: highlight.id, className: 'drw-rail-card', role: 'button', tabIndex: 0,
-            'data-color': highlight.color, style: { '--drw-tone': highlightTone(highlight).fill },
-            title: highlight.note || highlight.text || tr('chapter.untitled'),
-            onClick: () => jumpTo(highlight),
-            onKeyDown: (event) => {
-              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); jumpTo(highlight); }
-            },
-          }, [
-            h('span', { key: 'q', className: 'drw-rail-quote' }, highlight.text || highlight.note || tr('chapter.untitled')),
-            highlight.note && h('span', { key: 'n', className: 'drw-rail-note' }, highlight.note),
-            h('span', { key: 'm', className: 'drw-rail-meta' }, [
-              h('span', { key: 'c', className: 'drw-rail-where' }, chapterLabel(highlight)),
-              highlight.note && h(Icon, { key: 'n', name: 'note', size: 10 }),
-              h('span', { key: 'k', className: 'drw-rail-color-label' }, tr(COLOR_LABEL_KEY[highlight.color] || 'color.amber')),
-              h('button', {
-                key: 'e', type: 'button', className: 'drw-rail-edit', title: tr('rail.edit'), 'aria-label': tr('rail.edit'),
-                onClick: (event) => { event.stopPropagation(); edit(highlight); },
-              }, h(Icon, { name: 'edit', size: 12 })),
-            ]),
-          ]))),
+          : list.map((highlight) => {
+            const ai = aiInsights.get(book.id, highlight.id);
+            return h('div', {
+              key: highlight.id, className: 'drw-rail-card', role: 'button', tabIndex: 0,
+              'data-color': highlight.color, style: { '--drw-tone': highlightTone(highlight).fill },
+              title: highlight.note || highlight.text || tr('chapter.untitled'),
+              onClick: () => jumpTo(highlight),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); jumpTo(highlight); }
+              },
+            }, [
+              h('span', { key: 'q', className: 'drw-rail-quote' }, highlight.text || highlight.note || tr('chapter.untitled')),
+              highlight.note && h('span', { key: 'n', className: 'drw-rail-note' }, highlight.note),
+              ai && ai.status === 'processing' && h('span', { key: 'aip', className: 'drw-ai-badge' }, '✨ AI 后台分析与同步中…'),
+              ai && ai.answer && h('div', { key: 'aia', className: 'drw-ai-box' }, [
+                h('strong', { key: 't' }, '✨ AI 解答：'),
+                h('span', { key: 'c' }, ai.answer),
+              ]),
+              ai && Array.isArray(ai.links) && ai.links.length > 0 && h('div', { key: 'ail', className: 'drw-ai-links' }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 ' + lk.target + '（' + lk.relation + '）：' + lk.reason))),
+              h('span', { key: 'm', className: 'drw-rail-meta' }, [
+                h('span', { key: 'c', className: 'drw-rail-where' }, chapterLabel(highlight)),
+                highlight.note && h(Icon, { key: 'n', name: 'note', size: 10 }),
+                h('span', { key: 'k', className: 'drw-rail-color-label' }, tr(COLOR_LABEL_KEY[highlight.color] || 'color.amber')),
+                ai && ai.obsidianSynced && h('span', { key: 'ob', className: 'drw-ai-ob', title: '已增量同步至 Obsidian Vault' }, 'OB ✓'),
+                h('button', {
+                  key: 'e', type: 'button', className: 'drw-rail-edit', title: tr('rail.edit'), 'aria-label': tr('rail.edit'),
+                  onClick: (event) => { event.stopPropagation(); edit(highlight); },
+                }, h(Icon, { name: 'edit', size: 12 })),
+              ]),
+            ]);
+          })),
       ]);
     }
 

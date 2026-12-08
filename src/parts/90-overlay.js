@@ -105,6 +105,13 @@
         ? { ...existing, note, color }
         : { id: '', text, note, color, kind: editor.kind || 'text', chapterIndex: editor.chapterIndex || 0, chapterTitle: editor.chapterTitle || '' }), [existing, note, color, text, editor]);
       const suggestions = useSuggestions(book, existing ? draft : undefined);
+      const [, bumpAi] = useState(0);
+      useEffect(() => {
+        if (!book) return undefined;
+        aiInsights.loadBook(book.id);
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [book && book.id]);
+      const ai = existing && book ? aiInsights.get(book.id, existing.id) : undefined;
 
       useEffect(() => {
         const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -203,6 +210,11 @@
           ])),
         ]),
         existing && suggestions.length === 0 && h('div', { key: 'se', className: 'drw-empty-suggest' }, tr('note.suggestEmpty')),
+        ai && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { marginTop: 8 } }, [
+          ai.status === 'processing' && h('div', { key: 'p', className: 'drw-ai-badge' }, '✨ AI 正在后台分析关联与答疑，并自动同步至 Obsidian…'),
+          ai.answer && h('div', { key: 'a' }, [h('strong', { key: 't' }, '✨ AI 解答：'), h('span', { key: 'c' }, ai.answer)]),
+          ai.links && ai.links.length > 0 && h('div', { key: 'l', className: 'drw-ai-links', style: { marginTop: 6 } }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 [[' + lk.target + ']]（' + lk.relation + '）：' + lk.reason))),
+        ]),
         h('div', { key: 'f', className: 'drw-dialog-foot' }, [
           existing && h('button', { key: 'd', type: 'button', className: 'drw-btn drw-btn-danger', disabled: saving, onClick: remove }, h(Icon, { name: 'trash', size: 13 }), tr('action.delete')),
           h('span', { key: 'g', style: { flex: 1 } }),

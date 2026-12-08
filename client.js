@@ -510,8 +510,8 @@ window.__ModuleLoader__.load({
       'note.chapterOf': '《{book}》 · {where}',
       'color.amber': '灵感金',
       'color.emerald': '共鸣绿',
-      'color.sky': '概念蓝',
-      'color.rose': '质疑红',
+      'color.sky': '疑惑蓝',
+      'color.rose': '金句红',
       'toast.highlighted': '已添加「{color}」高亮',
       'toast.linked': '已建立跨书关联',
       'toast.unlinked': '已移除关联',
@@ -1465,6 +1465,10 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-find-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent)}
 .drw-find-edit{border:none;border-left:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);background:none;color:var(--dsw-alias-label-secondary);height:100%;width:22px;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .drw-find-edit:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);color:var(--dsw-alias-label-primary)}
+.drw-ai-box{margin-top:6px;padding:7px 9px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent);font-size:11.5px;line-height:1.45;color:var(--dsw-alias-label-primary)}
+.drw-ai-badge{font-size:11px;color:var(--dsw-alias-brand-primary);margin-top:4px}
+.drw-ai-links{margin-top:4px;display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.drw-ai-ob{font-size:10px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,#22c55e 16%,transparent);color:#4ade80;font-weight:600}
 `;
 
 
@@ -2677,11 +2681,66 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         ...partial,
       };
     }
+    const aiInsights = (() => {
+      const byBook = new Map();
+      const listeners = new Set();
+      const emit = () => { for (const fn of listeners) { try { fn(); } catch {} } };
+
+      async function loadBook(bookId) {
+        if (!bookId || typeof fetch !== 'function') return;
+        try {
+          const res = await fetch(HOST_ROUTE + '?ai=1&bookId=' + encodeURIComponent(bookId), { credentials: 'same-origin' });
+          const data = await res.json();
+          if (data && data.ok && data.insights) {
+            byBook.set(bookId, data.insights);
+            emit();
+          }
+        } catch {}
+      }
+
+      function get(bookId, highlightId) {
+        const b = byBook.get(bookId);
+        return b && highlightId ? b[highlightId] : undefined;
+      }
+
+      function enqueue(book, highlight) {
+        if (!book || !highlight || !highlight.id || typeof fetch !== 'function') return;
+        const cur = byBook.get(book.id) || {};
+        byBook.set(book.id, { ...cur, [highlight.id]: { ...(cur[highlight.id] || {}), status: 'processing', updatedAt: Date.now() } });
+        emit();
+        fetch(HOST_ROUTE, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            op: 'aiProcess',
+            sessionId: bridge.sessionId || 'default',
+            book: { id: book.id, title: book.title, name: book.name, kind: book.kind, percent: book.percent },
+            highlight,
+            allHighlights: (book.highlights || []).slice(-30).map((item) => ({
+              id: item.id, color: item.color, text: item.text, note: item.note, chapterIndex: item.chapterIndex, chapterTitle: item.chapterTitle,
+            })),
+          }),
+        }).then(() => {
+          [1800, 4200, 8500, 16000].forEach((ms) => setTimeout(() => loadBook(book.id), ms));
+        }).catch(() => {});
+      }
+
+      return {
+        get,
+        loadBook,
+        enqueue,
+        subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      };
+    })();
+
     function addHighlight(bookId, highlight) {
       const book = library.get(bookId);
       if (!book) return undefined;
       library.patch(bookId, { highlights: [...book.highlights, highlight], lastOpenedAt: Date.now() }, { immediate: true });
-      publishState(library.get(bookId));
+      const updated = library.get(bookId);
+      publishState(updated);
+      aiInsights.enqueue(updated, highlight);
       return highlight;
     }
     function updateHighlight(bookId, highlightId, patch) {
@@ -2690,8 +2749,11 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const highlights = book.highlights.map((highlight) =>
         highlight.id === highlightId ? { ...highlight, ...patch, updatedAt: Date.now() } : highlight);
       library.patch(bookId, { highlights }, { immediate: true });
-      publishState(library.get(bookId));
-      return highlights.find((highlight) => highlight.id === highlightId);
+      const updated = library.get(bookId);
+      publishState(updated);
+      const target = highlights.find((highlight) => highlight.id === highlightId);
+      if (target) aiInsights.enqueue(updated, target);
+      return target;
     }
     async function deleteHighlight(bookId, highlightId) {
       const book = library.get(bookId);
@@ -3387,6 +3449,11 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const { book, onClose } = props;
       const [scope, setScope] = useState('chapter');
       const [hidden, setHidden] = useState({});
+      const [, bumpAi] = useState(0);
+      useEffect(() => {
+        aiInsights.loadBook(book.id);
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [book.id]);
       const current = Math.max(0, book.currentChapterIndex || 0);
       const all = (book.highlights || []).slice().sort((left, right) => (right.createdAt || 0) - (left.createdAt || 0));
       const list = all
@@ -3419,27 +3486,37 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         }))),
         h('div', { key: 'list', className: 'drw-rail-list' }, list.length === 0
           ? h('div', { key: 'empty', className: 'drw-rail-empty' }, tr(scope === 'chapter' ? 'rail.empty' : 'rail.allEmpty'))
-          : list.map((highlight) => h('div', {
-            key: highlight.id, className: 'drw-rail-card', role: 'button', tabIndex: 0,
-            'data-color': highlight.color, style: { '--drw-tone': highlightTone(highlight).fill },
-            title: highlight.note || highlight.text || tr('chapter.untitled'),
-            onClick: () => jumpTo(highlight),
-            onKeyDown: (event) => {
-              if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); jumpTo(highlight); }
-            },
-          }, [
-            h('span', { key: 'q', className: 'drw-rail-quote' }, highlight.text || highlight.note || tr('chapter.untitled')),
-            highlight.note && h('span', { key: 'n', className: 'drw-rail-note' }, highlight.note),
-            h('span', { key: 'm', className: 'drw-rail-meta' }, [
-              h('span', { key: 'c', className: 'drw-rail-where' }, chapterLabel(highlight)),
-              highlight.note && h(Icon, { key: 'n', name: 'note', size: 10 }),
-              h('span', { key: 'k', className: 'drw-rail-color-label' }, tr(COLOR_LABEL_KEY[highlight.color] || 'color.amber')),
-              h('button', {
-                key: 'e', type: 'button', className: 'drw-rail-edit', title: tr('rail.edit'), 'aria-label': tr('rail.edit'),
-                onClick: (event) => { event.stopPropagation(); edit(highlight); },
-              }, h(Icon, { name: 'edit', size: 12 })),
-            ]),
-          ]))),
+          : list.map((highlight) => {
+            const ai = aiInsights.get(book.id, highlight.id);
+            return h('div', {
+              key: highlight.id, className: 'drw-rail-card', role: 'button', tabIndex: 0,
+              'data-color': highlight.color, style: { '--drw-tone': highlightTone(highlight).fill },
+              title: highlight.note || highlight.text || tr('chapter.untitled'),
+              onClick: () => jumpTo(highlight),
+              onKeyDown: (event) => {
+                if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); jumpTo(highlight); }
+              },
+            }, [
+              h('span', { key: 'q', className: 'drw-rail-quote' }, highlight.text || highlight.note || tr('chapter.untitled')),
+              highlight.note && h('span', { key: 'n', className: 'drw-rail-note' }, highlight.note),
+              ai && ai.status === 'processing' && h('span', { key: 'aip', className: 'drw-ai-badge' }, '✨ AI 后台分析与同步中…'),
+              ai && ai.answer && h('div', { key: 'aia', className: 'drw-ai-box' }, [
+                h('strong', { key: 't' }, '✨ AI 解答：'),
+                h('span', { key: 'c' }, ai.answer),
+              ]),
+              ai && Array.isArray(ai.links) && ai.links.length > 0 && h('div', { key: 'ail', className: 'drw-ai-links' }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 ' + lk.target + '（' + lk.relation + '）：' + lk.reason))),
+              h('span', { key: 'm', className: 'drw-rail-meta' }, [
+                h('span', { key: 'c', className: 'drw-rail-where' }, chapterLabel(highlight)),
+                highlight.note && h(Icon, { key: 'n', name: 'note', size: 10 }),
+                h('span', { key: 'k', className: 'drw-rail-color-label' }, tr(COLOR_LABEL_KEY[highlight.color] || 'color.amber')),
+                ai && ai.obsidianSynced && h('span', { key: 'ob', className: 'drw-ai-ob', title: '已增量同步至 Obsidian Vault' }, 'OB ✓'),
+                h('button', {
+                  key: 'e', type: 'button', className: 'drw-rail-edit', title: tr('rail.edit'), 'aria-label': tr('rail.edit'),
+                  onClick: (event) => { event.stopPropagation(); edit(highlight); },
+                }, h(Icon, { name: 'edit', size: 12 })),
+              ]),
+            ]);
+          })),
       ]);
     }
 
@@ -6495,6 +6572,13 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         ? { ...existing, note, color }
         : { id: '', text, note, color, kind: editor.kind || 'text', chapterIndex: editor.chapterIndex || 0, chapterTitle: editor.chapterTitle || '' }), [existing, note, color, text, editor]);
       const suggestions = useSuggestions(book, existing ? draft : undefined);
+      const [, bumpAi] = useState(0);
+      useEffect(() => {
+        if (!book) return undefined;
+        aiInsights.loadBook(book.id);
+        return aiInsights.subscribe(() => bumpAi((v) => v + 1));
+      }, [book && book.id]);
+      const ai = existing && book ? aiInsights.get(book.id, existing.id) : undefined;
 
       useEffect(() => {
         const onKey = (event) => { if (event.key === 'Escape') onClose(); };
@@ -6593,6 +6677,11 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           ])),
         ]),
         existing && suggestions.length === 0 && h('div', { key: 'se', className: 'drw-empty-suggest' }, tr('note.suggestEmpty')),
+        ai && (ai.status === 'processing' || ai.answer || (ai.links && ai.links.length > 0)) && h('div', { key: 'ai', className: 'drw-ai-box', style: { marginTop: 8 } }, [
+          ai.status === 'processing' && h('div', { key: 'p', className: 'drw-ai-badge' }, '✨ AI 正在后台分析关联与答疑，并自动同步至 Obsidian…'),
+          ai.answer && h('div', { key: 'a' }, [h('strong', { key: 't' }, '✨ AI 解答：'), h('span', { key: 'c' }, ai.answer)]),
+          ai.links && ai.links.length > 0 && h('div', { key: 'l', className: 'drw-ai-links', style: { marginTop: 6 } }, ai.links.map((lk, idx) => h('div', { key: idx }, '🔗 [[' + lk.target + ']]（' + lk.relation + '）：' + lk.reason))),
+        ]),
         h('div', { key: 'f', className: 'drw-dialog-foot' }, [
           existing && h('button', { key: 'd', type: 'button', className: 'drw-btn drw-btn-danger', disabled: saving, onClick: remove }, h(Icon, { name: 'trash', size: 13 }), tr('action.delete')),
           h('span', { key: 'g', style: { flex: 1 } }),

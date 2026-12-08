@@ -8,12 +8,15 @@
  * while the spoiler-free lock is on.
  */
 
-import { existsSync, mkdirSync, readFileSync, statSync, unlinkSync, writeFileSync, createReadStream } from 'node:fs'
-import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
+import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, createReadStream } from 'node:fs'
+import { basename, extname, join } from 'node:path'
 
 const ROUTE = '/dsh-deep-read-workbench/api'
 const SYNC_ROUTE = '/dsh-deep-read-workbench/sync'
 const SHARED_DIR = process.env.DRW_SHARED_DIR || 'C:\\Users\\梁泽丰\\Documents\\deepseek-harness\\shared-library'
+const OBSIDIAN_VAULT = process.env.DRW_OBSIDIAN_VAULT || 'C:\\Users\\梁泽丰\\Documents\\Obsidian Vault'
+const AI_INSIGHTS_FILE = join(SHARED_DIR, 'ai-insights.json')
 const MAX_CHAPTERS = 600
 const MAX_CHAPTER_CHARS = 60000
 const MAX_CONTEXT_CHARS = 24000
@@ -189,6 +192,300 @@ export function apply(ctx) {
     return undefined
   }
 
+  function sanitizeFileName(raw) {
+    return String(raw || 'Untitled').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').trim().slice(0, 140) || 'Untitled'
+  }
+
+  function readAiInsights() {
+    try {
+      if (!existsSync(AI_INSIGHTS_FILE)) return {}
+      return JSON.parse(readFileSync(AI_INSIGHTS_FILE, 'utf8') || '{}') || {}
+    } catch { return {} }
+  }
+
+  function writeAiInsights(data) {
+    try {
+      if (!existsSync(SHARED_DIR)) mkdirSync(SHARED_DIR, { recursive: true })
+      writeFileSync(AI_INSIGHTS_FILE, JSON.stringify(data, null, 2), 'utf8')
+    } catch {}
+  }
+
+  function listObsidianNotes(limit = 30) {
+    const out = []
+    if (!existsSync(OBSIDIAN_VAULT)) return out
+    const walk = (dir, depth) => {
+      if (depth > 3 || out.length >= limit) return
+      let ents = []
+      try { ents = readdirSync(dir, { withFileTypes: true }) } catch { return }
+      for (const ent of ents) {
+        if (out.length >= limit) break
+        if (ent.name.startsWith('.')) continue
+        const full = join(dir, ent.name)
+        if (ent.isDirectory()) {
+          walk(full, depth + 1)
+        } else if (extname(ent.name).toLowerCase() === '.md') {
+          let snippet = ''
+          try { snippet = readFileSync(full, 'utf8').slice(0, 420).replace(/\s+/g, ' ').trim() } catch {}
+          out.push({ title: basename(ent.name, '.md'), snippet })
+        }
+      }
+    }
+    walk(OBSIDIAN_VAULT, 0)
+    return out
+  }
+
+  function resolveBookNotePath(book) {
+    const booksRoot = join(OBSIDIAN_VAULT, 'Books')
+    if (!existsSync(booksRoot)) mkdirSync(booksRoot, { recursive: true })
+    const rawTitle = asString(book && (book.title || book.name), 160).replace(/\.[^.]+$/, '').trim() || 'Untitled'
+    const safeTitle = sanitizeFileName(rawTitle)
+    const shortKey = safeTitle.slice(0, 12).toLowerCase()
+    let dirName = safeTitle
+    try {
+      const dirs = readdirSync(booksRoot, { withFileTypes: true }).filter((d) => d.isDirectory())
+      const match = dirs.find((d) => d.name === safeTitle || (shortKey.length >= 4 && d.name.toLowerCase().startsWith(shortKey)))
+      if (match) dirName = match.name
+    } catch {}
+    const bookDir = join(booksRoot, dirName)
+    if (!existsSync(bookDir)) mkdirSync(bookDir, { recursive: true })
+    const exactMd = join(bookDir, dirName + '.md')
+    if (existsSync(exactMd)) return exactMd
+    try {
+      const md = readdirSync(bookDir).find((f) => f.toLowerCase().endsWith('.md') && !f.startsWith('Vocabulary'))
+      if (md) return join(bookDir, md)
+    } catch {}
+    return exactMd
+  }
+
+  function syncHighlightToObsidian(book, highlight, insight) {
+    if (!OBSIDIAN_VAULT || !existsSync(OBSIDIAN_VAULT) || !book || !highlight || !highlight.id) return false
+    const mdPath = resolveBookNotePath(book)
+    const today = new Date().toISOString().slice(0, 10)
+    const title = asString(book.title || book.name, 160).replace(/\.[^.]+$/, '').trim() || 'Untitled'
+    if (!existsSync(mdPath)) {
+      const initContent = [
+        '---',
+        'type: book',
+        `title: "${title.replace(/"/g, '\\"')}"`,
+        `format: ${asString(book.kind, 20) || 'epub'}`,
+        'status: reading',
+        `progress: ${asInt(book.percent, 0)}`,
+        `started: ${today}`,
+        `last_read: ${today}`,
+        'tags:',
+        '  - book',
+        '---',
+        `# ${title}`,
+        '',
+        '## Highlights',
+        '',
+        '## Notes',
+        '',
+        '## AI explanations',
+        '',
+        '## Discussions',
+        '',
+      ].join('\n')
+      writeFileSync(mdPath, initContent, 'utf8')
+    }
+
+    let md = readFileSync(mdPath, 'utf8')
+    if (book.percent !== undefined) {
+      md = md.replace(/^progress:\s*\d+/m, `progress: ${asInt(book.percent, 0)}`)
+    }
+    md = md.replace(/^last_read:\s*[^\r\n]+/m, `last_read: ${today}`)
+
+    const color = highlight.color || 'amber'
+    const callout = color === 'rose'
+      ? `[!quote] 🔴 金句`
+      : color === 'sky'
+        ? `[!question] 🔵 疑惑`
+        : color === 'emerald'
+          ? `[!tip] 🟢 灵感`
+          : `[!note] 🟡 重点`
+    const where = highlight.chapterTitle || `第 ${asInt(highlight.chapterIndex, 0) + 1} 章`
+    const quoteLines = String(highlight.text || '').trim().split(/\r?\n/).map((l) => `> ${l}`).join('\n')
+    const lines = [
+      `<!-- drw:id:${highlight.id} -->`,
+      `> ${callout} · ${where}`,
+      quoteLines || '> （无摘录正文）',
+    ]
+    if (highlight.note && String(highlight.note).trim()) {
+      lines.push(`>`)
+      lines.push(`> **我的笔记**：${String(highlight.note).trim().replace(/\r?\n/g, '\n> ')}`)
+    }
+    if (insight && insight.answer) {
+      lines.push(`>`)
+      lines.push(`> **✨ AI 解答**：${String(insight.answer).trim().replace(/\r?\n/g, '\n> ')}`)
+    }
+    if (insight && Array.isArray(insight.links) && insight.links.length > 0) {
+      lines.push(`>`)
+      lines.push(`> **🔗 思想关联**：`)
+      for (const lk of insight.links) {
+        const target = String(lk.target || '').trim()
+        const rel = String(lk.relation || '关联').trim()
+        const reason = String(lk.reason || '').trim()
+        const ref = target.includes('[[') ? target : `[[${target}]]`
+        lines.push(`> - ${ref}（${rel}）：${reason}`)
+      }
+    }
+    lines.push(`<!-- /drw:id:${highlight.id} -->`)
+    const block = lines.join('\n')
+
+    const escId = highlight.id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const anchorRe = new RegExp(`<!-- drw:id:${escId} -->[\\s\\S]*?<!-- \\/drw:id:${escId} -->`)
+    if (anchorRe.test(md)) {
+      md = md.replace(anchorRe, block)
+    } else if (/^## Highlights\s*$/m.test(md)) {
+      md = md.replace(/^## Highlights\s*$/m, `## Highlights\n\n${block}`)
+    } else {
+      md = md.trimEnd() + `\n\n## Highlights\n\n${block}\n`
+    }
+    writeFileSync(mdPath, md, 'utf8')
+    return true
+  }
+
+  const aiQueue = []
+  let aiRunning = false
+
+  async function runSingleAiJob(job) {
+    const { sessionId, book, highlight, allHighlights } = job
+    const store = readAiInsights()
+    const bookMap = store[book.id] || (store[book.id] = {})
+    const existing = bookMap[highlight.id] || {}
+    bookMap[highlight.id] = { ...existing, status: 'processing', color: highlight.color || 'amber', updatedAt: Date.now() }
+    writeAiInsights(store)
+    syncHighlightToObsidian(book, highlight, bookMap[highlight.id])
+
+    let answer = ''
+    let links = []
+    try {
+      const llm = ctx.get('llm')
+      if (llm && typeof llm.prepareCall === 'function') {
+        const state = (sessionId && stateFor(sessionId)) || (latestStateSession && sessions.get(latestStateSession))
+        const maxChap = state ? state.chapterIndex : asInt(highlight.chapterIndex, 0)
+        const targetChap = Math.min(Math.max(asInt(highlight.chapterIndex, 0), 0), Math.max(0, maxChap))
+        const unlocked = state ? [state.chapters.get(targetChap), state.chapters.get(targetChap - 1)].filter(Boolean) : []
+        const chapterExcerpt = unlocked.map((c) => `【${c.title || ''}】\n${String(c.text || '').slice(0, 2200)}`).join('\n\n')
+        const otherHighlights = (Array.isArray(allHighlights) ? allHighlights : [])
+          .filter((h) => h && h.id !== highlight.id && (h.text || h.note))
+          .slice(-20)
+          .map((h) => `- [${h.color === 'rose' ? '红·金句' : h.color === 'sky' ? '蓝·疑惑' : '标记'}] ${String(h.text || '').slice(0, 120)}${h.note ? `（笔记：${String(h.note).slice(0, 80)}）` : ''}`)
+          .join('\n')
+        const vaultNotes = listObsidianNotes(18)
+          .map((n) => `- 《${n.title}》：${n.snippet.slice(0, 120)}`)
+          .join('\n')
+
+        const colorRole = highlight.color === 'sky'
+          ? '蓝色（疑惑/待解问题）'
+          : highlight.color === 'rose'
+            ? '红色（金句/认同观点）'
+            : '重点标记'
+
+        const prompt = [
+          `书籍：《${book.title || book.name || ''}》`,
+          `划线类型：${colorRole}`,
+          `所在章节：${highlight.chapterTitle || `第 ${targetChap + 1} 章`}`,
+          `划线原文：${highlight.text || ''}`,
+          `读者笔记/疑问：${highlight.note || '（无文字笔记）'}`,
+          chapterExcerpt ? `\n已解锁章节上下文（严禁剧透未读章节）：\n${chapterExcerpt}` : '',
+          otherHighlights ? `\n本书已有其他划线：\n${otherHighlights}` : '',
+          vaultNotes ? `\nObsidian 知识库现有笔记：\n${vaultNotes}` : '',
+          '\n请严格返回合法 JSON（不要 markdown 代码块），格式：',
+          '{"answer":"如果是蓝色疑惑或有疑问笔记，结合已读上下文给出简洁清晰的解答（150字内）；如果只是纯红金句且无提问可留空字符串","links":[{"target":"关联的笔记标题或书名/章节","relation":"呼应|对比|补充|解答","reason":"一句话说明这两处思想如何关联"}]}',
+        ].filter(Boolean).join('\n')
+
+        const ctrl = new AbortController()
+        const timer = setTimeout(() => ctrl.abort(), 30000)
+        try {
+          let route = null
+          const defModel = ctx.get('agentDefaultModel')
+          if (defModel && typeof defModel.get === 'function') {
+            try { route = await defModel.get() } catch {}
+          }
+          if ((!route || !route.provider || !route.model) && typeof llm.listProviders === 'function') {
+            const providers = llm.listProviders() || []
+            const ordered = providers.slice().sort((a, b) => (String(a.id).includes('api-key') ? -1 : 0) - (String(b.id).includes('api-key') ? -1 : 0))
+            for (const p of ordered) {
+              try {
+                const models = await llm.listModels(p.id)
+                const chat = (models || []).find((m) => String(m.id).includes('chat')) || (models && models[0])
+                if (chat) { route = { provider: p.id, model: chat.id }; break }
+              } catch {}
+            }
+          }
+          if (!route || !route.provider || !route.model) throw new Error('no active LLM provider/model')
+          const call = await llm.prepareCall({ provider: route.provider, model: route.model, maxTokens: 700 }, ctrl.signal)
+          const userMsg = {
+            id: randomUUID(),
+            role: 'user',
+            content: [{ type: 'text', text: prompt }],
+            createdAt: Date.now(),
+            source: { kind: 'deep-read-ai' },
+          }
+          const options = {
+            ...call.config,
+            messages: [userMsg],
+            system: '你是深度阅读与知识关联助手。只基于已解锁章节作答，绝不剧透未读内容，返回纯 JSON。',
+            purpose: 'deep-read-highlight',
+            signal: ctrl.signal,
+          }
+          let deltaText = ''
+          let blockText = ''
+          for await (const chunk of call.stream(options)) {
+            if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') {
+              deltaText += chunk.text
+            } else if (chunk && chunk.type === 'block-end' && chunk.block && chunk.block.type === 'text' && typeof chunk.block.text === 'string') {
+              blockText += chunk.block.text
+            }
+          }
+          const raw = (blockText || deltaText).trim()
+          const jsonText = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
+          const parsed = JSON.parse(jsonText)
+          if (parsed && typeof parsed === 'object') {
+            answer = asString(parsed.answer, 1200).trim()
+            if (Array.isArray(parsed.links)) {
+              links = parsed.links.slice(0, 3).map((lk) => ({
+                target: asString(lk && lk.target, 120),
+                relation: asString(lk && lk.relation, 20) || '关联',
+                reason: asString(lk && lk.reason, 240),
+              })).filter((lk) => lk.target && lk.reason)
+            }
+          }
+        } finally {
+          clearTimeout(timer)
+        }
+      }
+    } catch (err) { console.error('[deep-read-ai]', err && err.message || err) }
+
+    const finalInsight = {
+      status: 'done',
+      color: highlight.color || 'amber',
+      answer,
+      links,
+      obsidianSynced: false,
+      updatedAt: Date.now(),
+    }
+    finalInsight.obsidianSynced = syncHighlightToObsidian(book, highlight, finalInsight)
+    const latest = readAiInsights()
+    const bMap = latest[book.id] || (latest[book.id] = {})
+    bMap[highlight.id] = finalInsight
+    writeAiInsights(latest)
+  }
+
+  async function pumpAiQueue() {
+    if (aiRunning) return
+    aiRunning = true
+    try {
+      while (aiQueue.length > 0) {
+        const job = aiQueue.shift()
+        await runSingleAiJob(job)
+      }
+    } finally {
+      aiRunning = false
+    }
+  }
+
   const disposeRoute = ctx.effect(() => ctx.webServer.register({
     kind: 'exact',
     path: ROUTE,
@@ -214,6 +511,12 @@ export function apply(ctx) {
           const ops = wanted ? (pendingOps.get(wanted) || []) : []
           if (wanted) pendingOps.delete(wanted)
           writeJson(response, 200, { ok: true, ops })
+          return
+        }
+        if (url.searchParams.get('ai') === '1') {
+          const bookId = asString(url.searchParams.get('bookId'), 160)
+          const store = readAiInsights()
+          writeJson(response, 200, { ok: true, insights: (bookId && store[bookId]) || {} })
           return
         }
         const wanted = url.searchParams.get('session')
@@ -367,6 +670,37 @@ export function apply(ctx) {
         } catch (error) {
           writeJson(response, 400, { ok: false, error: String(error && error.message || error) })
         }
+        return
+      }
+
+      if (body.op === 'aiProcess') {
+        const book = body.book && typeof body.book === 'object' ? body.book : null
+        const highlight = body.highlight && typeof body.highlight === 'object' ? body.highlight : null
+        if (!book || !book.id || !highlight || !highlight.id) {
+          writeJson(response, 400, { ok: false, error: 'missing book or highlight' })
+          return
+        }
+        aiQueue.push({
+          sessionId,
+          book: {
+            id: asString(book.id, 160),
+            title: asString(book.title, 200),
+            name: asString(book.name, 200),
+            kind: asString(book.kind, 20),
+            percent: asInt(book.percent, 0),
+          },
+          highlight: {
+            id: asString(highlight.id, 160),
+            color: asString(highlight.color, 20) || 'amber',
+            text: asString(highlight.text, 4000),
+            note: asString(highlight.note, 4000),
+            chapterIndex: asInt(highlight.chapterIndex, 0),
+            chapterTitle: asString(highlight.chapterTitle, 200),
+          },
+          allHighlights: Array.isArray(body.allHighlights) ? body.allHighlights.slice(-30) : [],
+        })
+        pumpAiQueue().catch(() => {})
+        writeJson(response, 200, { ok: true, queued: true })
         return
       }
 

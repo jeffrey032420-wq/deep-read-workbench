@@ -758,11 +758,66 @@
         ...partial,
       };
     }
+    const aiInsights = (() => {
+      const byBook = new Map();
+      const listeners = new Set();
+      const emit = () => { for (const fn of listeners) { try { fn(); } catch {} } };
+
+      async function loadBook(bookId) {
+        if (!bookId || typeof fetch !== 'function') return;
+        try {
+          const res = await fetch(HOST_ROUTE + '?ai=1&bookId=' + encodeURIComponent(bookId), { credentials: 'same-origin' });
+          const data = await res.json();
+          if (data && data.ok && data.insights) {
+            byBook.set(bookId, data.insights);
+            emit();
+          }
+        } catch {}
+      }
+
+      function get(bookId, highlightId) {
+        const b = byBook.get(bookId);
+        return b && highlightId ? b[highlightId] : undefined;
+      }
+
+      function enqueue(book, highlight) {
+        if (!book || !highlight || !highlight.id || typeof fetch !== 'function') return;
+        const cur = byBook.get(book.id) || {};
+        byBook.set(book.id, { ...cur, [highlight.id]: { ...(cur[highlight.id] || {}), status: 'processing', updatedAt: Date.now() } });
+        emit();
+        fetch(HOST_ROUTE, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            op: 'aiProcess',
+            sessionId: bridge.sessionId || 'default',
+            book: { id: book.id, title: book.title, name: book.name, kind: book.kind, percent: book.percent },
+            highlight,
+            allHighlights: (book.highlights || []).slice(-30).map((item) => ({
+              id: item.id, color: item.color, text: item.text, note: item.note, chapterIndex: item.chapterIndex, chapterTitle: item.chapterTitle,
+            })),
+          }),
+        }).then(() => {
+          [1800, 4200, 8500, 16000].forEach((ms) => setTimeout(() => loadBook(book.id), ms));
+        }).catch(() => {});
+      }
+
+      return {
+        get,
+        loadBook,
+        enqueue,
+        subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      };
+    })();
+
     function addHighlight(bookId, highlight) {
       const book = library.get(bookId);
       if (!book) return undefined;
       library.patch(bookId, { highlights: [...book.highlights, highlight], lastOpenedAt: Date.now() }, { immediate: true });
-      publishState(library.get(bookId));
+      const updated = library.get(bookId);
+      publishState(updated);
+      aiInsights.enqueue(updated, highlight);
       return highlight;
     }
     function updateHighlight(bookId, highlightId, patch) {
@@ -771,8 +826,11 @@
       const highlights = book.highlights.map((highlight) =>
         highlight.id === highlightId ? { ...highlight, ...patch, updatedAt: Date.now() } : highlight);
       library.patch(bookId, { highlights }, { immediate: true });
-      publishState(library.get(bookId));
-      return highlights.find((highlight) => highlight.id === highlightId);
+      const updated = library.get(bookId);
+      publishState(updated);
+      const target = highlights.find((highlight) => highlight.id === highlightId);
+      if (target) aiInsights.enqueue(updated, target);
+      return target;
     }
     async function deleteHighlight(bookId, highlightId) {
       const book = library.get(bookId);

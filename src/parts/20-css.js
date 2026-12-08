@@ -677,5 +677,9 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-find-btn:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent)}
 .drw-find-edit{border:none;border-left:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);background:none;color:var(--dsw-alias-label-secondary);height:100%;width:22px;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center}
 .drw-find-edit:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);color:var(--dsw-alias-label-primary)}
+.drw-ai-box{margin-top:6px;padding:7px 9px;border-radius:8px;background:color-mix(in srgb,var(--dsw-alias-brand-primary) 10%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 22%,transparent);font-size:11.5px;line-height:1.45;color:var(--dsw-alias-label-primary)}
+.drw-ai-badge{font-size:11px;color:var(--dsw-alias-brand-primary);margin-top:4px}
+.drw-ai-links{margin-top:4px;display:flex;flex-direction:column;gap:3px;font-size:11px;color:var(--dsw-alias-label-secondary)}
+.drw-ai-ob{font-size:10px;padding:1px 5px;border-radius:4px;background:color-mix(in srgb,#22c55e 16%,transparent);color:#4ade80;font-weight:600}
 `;
 
