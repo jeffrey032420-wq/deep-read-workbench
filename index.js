@@ -475,21 +475,25 @@ export function apply(ctx) {
         }
         let deltaText = ''
         let blockText = ''
+        let streamErr = ''
         for await (const chunk of call.stream(options)) {
           if (chunk && chunk.type === 'text-delta' && typeof chunk.text === 'string') {
             deltaText += chunk.text
           } else if (chunk && chunk.type === 'block-end' && chunk.block && chunk.block.type === 'text' && typeof chunk.block.text === 'string') {
             blockText += chunk.block.text
+          } else if (chunk && chunk.type === 'error') {
+            streamErr = String((chunk.error && (chunk.error.message || chunk.error)) || chunk.message || 'stream error')
           }
         }
         const raw = (blockText || deltaText).trim()
-        if (!raw) throw new Error('empty LLM response')
+        if (!raw) throw new Error(streamErr || 'empty LLM response')
         const stripped = raw.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim()
         const objMatch = stripped.match(/\{[\s\S]*\}/)
         const jsonText = objMatch ? objMatch[0] : stripped
         const parsed = JSON.parse(jsonText)
         if (parsed && typeof parsed === 'object') return parsed
       } catch (err) {
+        console.warn(`[drw-llm] ${route.provider}/${route.model} failed:`, err && (err.message || err))
         lastErr = err
       } finally {
         clearTimeout(timer)
@@ -537,32 +541,35 @@ export function apply(ctx) {
       return emptyData
     }
 
-    const recentItems = allItems.slice(-80)
+    // Prioritize items with user notes, AI answers, or sky doubts so clustering centers on the user's real questions
+    const focused = allItems.filter((it) => (it.note && it.note.trim()) || it.color === 'sky' || (it.answer && it.answer.trim()))
+    const rest = allItems.filter((it) => !focused.includes(it))
+    const recentItems = (focused.length >= 4 ? focused.concat(rest.slice(-16)) : allItems).slice(-40)
     const compactList = recentItems.map((it, idx) => ({
       i: idx,
       book: it.bookTitle,
-      color: it.color,
-      date: new Date(it.createdAt).toISOString().slice(0, 10),
-      text: it.text.slice(0, 120),
-      note: it.note.slice(0, 100),
+      type: it.note ? '笔记' : it.color === 'sky' ? '疑惑' : '摘录',
+      text: it.text.slice(0, 110),
+      note: it.note.slice(0, 110),
     }))
 
     let themes = []
     try {
       const parsed = await invokeLlmJson(ctx, {
         prompt: [
-          '请将以下跨书划线与读者笔记按「相似的思想观点 / 核心母题」聚类为 3 到 6 个主题（例如：“爱与关系”、“自我与成长”、“真相与认知”、“选择与自由”等）。',
+          '请仔细阅读以下读者的「笔记」「疑惑」及相关书摘，围绕读者真正困惑或反复追问的具体问题，提炼出 3 到 5 个高度聚焦的「核心追问 / 观点命题」。',
           '严格要求：',
-          '1. 必须按句子和笔记探讨的「观点内容」聚类，绝不要按划线颜色或“金句/摘录/疑惑/笔记”这种形式分类命名！',
-          '2. 每个主题包含：title（凝练的观点主题名，4-10字，如“爱与被爱的关系”）、summary（1-2句概括这组句子共同探讨什么核心观点）、evolution（1句观察读者在这个观点上的思考脉络或追问延伸）、indices（属于该观点的条目编号 i 的整数数组，每组至少2条）。',
-          '3. 只返回纯 JSON：{ "themes": [ { "title": "...", "summary": "...", "evolution": "...", "indices": [0, 1] } ] }',
+          '1. 严禁使用宽泛笼统的空洞大词（例如绝对不要用“爱与关系”、“自我认知与成长”、“真相与认知”、“痛苦与自由”这种教科书式大标题！）。',
+          '2. 每个 title 必须直指读者的具体问题或思想张力（8-18字），例如：“「非我」映照与主体性：我是否全由他人定义？”、“为什么无法直接把“真相”转述给他人？”。',
+          '3. summary（1-2句）直接点明读者在这个问题上卡住或关注的具体矛盾；evolution（1句）说明读者后续思考或相关段落如何回应这个问题；indices 为属于该问题的条目编号 i 的整数数组。',
+          '4. 只返回纯 JSON：{ "themes": [ { "title": "...", "summary": "...", "evolution": "...", "indices": [0, 1] } ] }',
           '',
           `条目列表（共 ${compactList.length} 条）：`,
           JSON.stringify(compactList),
         ].join('\n'),
-        system: '你是个人阅读思想图谱分析助手。擅长识别不同书摘与笔记背后相通的哲学观点、人生议题与思维脉络，只返回纯 JSON。',
+        system: '你是深度阅读思辨助手。擅长从读者的批注和疑惑中精准提炼出具体的核心追问与思想张力，绝不输出泛泛而谈的大类标签，只返回纯 JSON。',
         purpose: 'deep-read-theme-cluster',
-        maxTokens: 2000,
+        maxTokens: 1600,
         timeoutMs: 35000,
       })
       if (parsed && Array.isArray(parsed.themes)) {
@@ -574,7 +581,7 @@ export function apply(ctx) {
           }).filter(Boolean)
           return {
             id: randomUUID().slice(0, 8),
-            title: asString(th.title, 40) || '未命名观点',
+            title: asString(th.title, 48) || '未命名追问',
             summary: asString(th.summary, 300),
             evolution: asString(th.evolution, 300),
             items,
@@ -585,20 +592,44 @@ export function apply(ctx) {
       console.warn('[drw-themes] LLM cluster fallback:', err && (err.message || err))
     }
 
-    // Semantic keyword viewpoint fallback when LLM is unavailable
+    // Specific question-driven fallback when LLM is unavailable
     if (themes.length === 0) {
-      const viewpointSeeds = [
-        { id: 'vp-love', title: '爱与关系', summary: '探讨爱、他人与自我映照的关系本质。', evolution: '从感性体验走向对“爱与Fear/非我”关系的追问。', re: /爱|关系|他人|非你|付出|接受|温柔|孤独|恐惧/ },
-        { id: 'vp-growth', title: '自我认知与成长', summary: '围绕自我定义、主体性与生命创造的思考。', evolution: '从外部评价转向主动创造与内在成长。', re: /自我|成长|自己|定义|主体|创造|改变|成为|生命|经验/ },
-        { id: 'vp-truth', title: '真相与认知边界', summary: '追问什么是真实、语言局限与理解的起点。', evolution: '从质疑固有成见走向重新审视“真相”。', re: /真相|真实|知道|理解|思考|逻辑|语言|怀疑|错|答案/ },
-        { id: 'vp-choice', title: '痛苦、选择与自由', summary: '面对困境、毁灭与自由意志时的思考片段。', evolution: '在矛盾与痛苦中探寻选择的意义。', re: /选择|自由|痛苦|苦难|毁灭|决定|目的|意义|愿望/ },
+      const specificSeeds = [
+        {
+          id: 'q-self-other',
+          title: '「非我」映照 vs 主体性：我是被他人定义的吗？',
+          summary: '围绕“人是社会关系总和”与“通过非你才能经验自己”，追问个体主体性与自我认知的边界。',
+          evolution: '从怀疑人是否只能被动受他人评价定义，转向思考如何主动选择镜子与回应方式。',
+          re: /非你|非我|他人|社会关系|主体|评价|定义|镜子|故步自封/,
+        },
+        {
+          id: 'q-truth-lang',
+          title: '语言的局限：为什么“真相”无法直接转述？',
+          summary: '聚焦“我无法把我的真相告诉你，除非你不再把你的真相告诉我”背后的认知预设与倾听前提。',
+          evolution: '意识到成见会遮蔽倾听，真正的理解往往始于放下既定答案。',
+          re: /真相|真实|知道|语言|理解|倾听|逻辑|成见/,
+        },
+        {
+          id: 'q-love-fear',
+          title: '爱还是恐惧：所有行为背后的底层动机是什么？',
+          summary: '探讨表面情绪与行为之下，究竟是出于爱（创造/连接）还是出于恐惧（匮乏/控制）。',
+          evolution: '尝试用“爱 vs 恐惧”的底层尺度重新审视人际关系与自我选择。',
+          re: /爱|恐惧|害怕|关系|付出|孤独|连接|控制/,
+        },
+        {
+          id: 'q-pain-choice',
+          title: '逆境与选择：痛苦是惩罚还是自我经验的契机？',
+          summary: '直面苦难、错误与毁灭感时，追问“为什么必须经历这些”以及自由选择的意义。',
+          evolution: '从抗拒痛苦转向追问“我想借此成为并经验怎样的自己”。',
+          re: /痛苦|苦难|毁灭|选择|自由|错误|创造|决定|目的/,
+        },
       ]
       const used = new Set()
-      for (const vp of viewpointSeeds) {
-        const items = allItems.filter((it) => !used.has(it.key) && vp.re.test(`${it.text || ''} ${it.note || ''}`))
+      for (const sp of specificSeeds) {
+        const items = allItems.filter((it) => !used.has(it.key) && sp.re.test(`${it.text || ''} ${it.note || ''}`))
         if (items.length >= 2) {
           items.forEach((it) => used.add(it.key))
-          themes.push({ id: vp.id, title: vp.title, summary: vp.summary, evolution: vp.evolution, items })
+          themes.push({ id: sp.id, title: sp.title, summary: sp.summary, evolution: sp.evolution, items })
         }
       }
     }
