@@ -720,16 +720,19 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-graph-drop button{display:flex;align-items:center;gap:6px;text-align:left;border:0;background:transparent;color:#e2e8f0;padding:5px 7px;border-radius:6px;font-size:11.5px;cursor:pointer;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .drw-graph-drop button:hover{background:rgba(255,255,255,.1)}
 .drw-graph-drop-kind{flex:none;font-size:10px;padding:1px 5px;border-radius:4px;background:rgba(167,139,250,.22);color:#ddd6fe}
-.drw-graph-stage{position:relative;height:520px;min-height:380px;border-radius:12px;overflow:hidden;background:radial-gradient(circle at 50% 45%,rgba(99,102,241,.11),rgba(10,15,28,.82) 72%);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
-.drw-graph-shell.is-fullscreen .drw-graph-stage{flex:1;height:auto}
+.drw-graph-stage{position:relative;flex:1;min-width:0;height:520px;min-height:380px;border-radius:10px;overflow:hidden;background:#0d1117;border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
+.drw-graph-body{display:flex;gap:10px;align-items:stretch;min-height:0}
+.drw-graph-shell.is-fullscreen .drw-graph-body{flex:1;min-height:0}
+.drw-graph-shell.is-fullscreen .drw-graph-stage{height:auto}
 .drw-graph-canvas{width:100%;height:100%;display:block}
-.drw-graph-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;color:#94a3b8;pointer-events:none}
-.drw-graph-legend-float{position:absolute;left:12px;top:10px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:5px 10px;border-radius:999px;background:rgba(15,23,42,.72);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(6px);font-size:11px;color:#cbd5e1;pointer-events:none}
-.drw-graph-legend-float span{display:inline-flex;align-items:center;gap:4px}
-.drw-graph-legend-float i{display:inline-block;width:8px;height:8px;border-radius:50%}
-.drw-gdot.is-theme{background:#a78bfa;box-shadow:0 0 6px #a78bfa}
-.drw-gdot.is-book{background:#14b8a6}
-.drw-gdot.is-noted{background:#fbbf24;box-shadow:0 0 0 2px rgba(255,255,255,.7)}
+.drw-graph-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:12.5px;color:#8b949e;pointer-events:none;text-align:center;padding:0 24px}
+.drw-graph-legend-min{position:absolute;left:12px;bottom:10px;display:flex;align-items:center;gap:12px;font-size:11px;color:#8b949e;pointer-events:none}
+.drw-graph-legend-min span{display:inline-flex;align-items:center;gap:5px}
+.drw-graph-legend-min i{display:inline-block;width:7px;height:7px;border-radius:50%}
+.drw-gdot.is-book{background:#2dd4bf}
+.drw-gline{width:14px!important;height:2px!important;border-radius:1px!important;background:#f472b6}
+.drw-graph-side{width:265px;flex:none;overflow-y:auto;padding:12px;border-radius:10px;background:#161b22;border:1px solid rgba(240,246,252,.1);color:#f0f6fc;display:flex;flex-direction:column;gap:8px;max-height:520px}
+.drw-graph-shell.is-fullscreen .drw-graph-side{max-height:none;background:rgba(22,27,34,.95);color:#f0f6fc}
 .drw-graph-svg{width:100%;height:100%;display:block;cursor:grab;user-select:none;touch-action:none}
 .drw-graph-svg:active{cursor:grabbing}
 .drw-gedge{stroke:color-mix(in srgb,var(--dsw-alias-label-primary) 18%,transparent);stroke-width:1.1;transition:opacity .15s ease,stroke-width .15s ease}

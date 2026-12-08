@@ -585,12 +585,11 @@ export function apply(ctx) {
       console.warn('[drw-themes] LLM cluster fallback:', err && (err.message || err))
     }
 
-    // Fallback grouping when LLM is unavailable (e.g. smoke tests or offline)
+    // Fallback grouping when LLM is unavailable: focus on doubts & personal notes (skip plain un-noted quotes)
     if (themes.length === 0) {
       const byRole = [
         { id: 'doubts', title: '疑问与待解线索', summary: '阅读中标注为疑惑或写有追问的片段集合。', evolution: '按阅读时间顺序记录问题轨迹。', filter: (it) => it.color === 'sky' || /[？?]/.test(it.note) },
         { id: 'notes', title: '个人思考与批注', summary: '写有个人感想、联想与评注的重点片段。', evolution: '从单点批注逐步串联为跨书思考。', filter: (it) => Boolean(it.note) },
-        { id: 'quotes', title: '金句与核心摘录', summary: '各本书中标记为金句或重点的核心句段。', evolution: '构成阅读审美与观念底座。', filter: () => true },
       ]
       const used = new Set()
       for (const grp of byRole) {

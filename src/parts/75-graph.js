@@ -1,18 +1,11 @@
     const GRAPH_COLORS = {
-      rose: '#fb7185',
+      rose: '#f472b6',
       sky: '#38bdf8',
       emerald: '#34d399',
       amber: '#fbbf24',
     };
 
-    const THEME_HULL_PALETTE = [
-      '167, 139, 250', // violet
-      '56, 189, 248',  // sky
-      '52, 211, 153',  // emerald
-      '251, 113, 133', // rose
-      '251, 191, 36',  // amber
-      '129, 140, 248', // indigo
-    ];
+    const PRESET_THEME_IDS = new Set(['doubts', 'notes', 'quotes']);
 
     function drawRoundedRect(ctx, x, y, w, h, r) {
       const rr = Math.min(r, w / 2, h / 2);
@@ -25,33 +18,14 @@
       ctx.closePath();
     }
 
-    function convexHull(pts) {
-      if (pts.length < 3) return pts;
-      const sorted = pts.slice().sort((a, b) => (a.x - b.x) || (a.y - b.y));
-      const cross = (o, a, b) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
-      const lower = [];
-      for (const p of sorted) {
-        while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop();
-        lower.push(p);
-      }
-      const upper = [];
-      for (let i = sorted.length - 1; i >= 0; i--) {
-        const p = sorted[i];
-        while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop();
-        upper.push(p);
-      }
-      upper.pop();
-      lower.pop();
-      return lower.concat(upper);
-    }
-
     function ThemeGraph(props) {
       const { themes = [], books = [], resolvedLinks = [], onOpenHighlight } = props;
       const hostRef = useRef(null);
       const fgRef = useRef(null);
       const stateRef = useRef({ hoverId: '', selectedId: '', neighborMap: new Map(), zoom: 1 });
 
-      const [filter, setFilter] = useState('all'); // 'all' | 'notes' | 'doubts'
+      const [showPlain, setShowPlain] = useState(false); // hide plain un-noted quotes by default
+      const [doubtsOnly, setDoubtsOnly] = useState(false);
       const [localOnly, setLocalOnly] = useState(false);
       const [fullscreen, setFullscreen] = useState(false);
       const [search, setSearch] = useState('');
@@ -60,7 +34,7 @@
       const [loadErr, setLoadErr] = useState('');
       const [engineReady, setEngineReady] = useState(false);
 
-      // Build full topology (nodes + links + neighborMap)
+      // Build clean, high-signal graph: Books + Meaningful Highlights (notes/doubts/links) + real AI Themes
       const fullTopology = useMemo(() => {
         const nodes = [];
         const links = [];
@@ -80,93 +54,117 @@
           return node;
         };
 
-        const itemKeep = (it) => {
-          if (!it) return false;
-          if (filter === 'notes') return Boolean((it.note && it.note.trim()) || (it.answer && it.answer.trim()));
-          if (filter === 'doubts') return it.color === 'sky' || /[？?]/.test(it.note || '');
-          return true;
-        };
+        // Collect linked highlight IDs so explicit cross-book links always appear
+        const linkedHlIds = new Set();
+        (Array.isArray(resolvedLinks) ? resolvedLinks : []).forEach((row) => {
+          linkedHlIds.add(`${row.fromBook.id}::${row.fromHighlight.id}`);
+          linkedHlIds.add(`${row.toBook.id}::${row.toHighlight.id}`);
+        });
 
-        const themeList = Array.isArray(themes) ? themes : [];
-        themeList.forEach((th, tIdx) => {
-          const filteredItems = (th.items || []).filter(itemKeep);
-          if (filteredItems.length === 0) return;
-          const themeNodeId = 'theme:' + (th.id || th.title);
-          const rgb = THEME_HULL_PALETTE[tIdx % THEME_HULL_PALETTE.length];
-          addNode({
-            id: themeNodeId,
-            kind: 'theme',
-            label: th.title || '主题',
-            val: Math.min(18, 6 + filteredItems.length * 0.4),
-            r: Math.min(20, 11 + Math.sqrt(filteredItems.length) * 1.4),
-            rgb,
-            themeKey: themeNodeId,
-            data: th,
-            count: filteredItems.length,
-          });
-
-          filteredItems.forEach((it) => {
-            const bookId = it.bookId || 'unknown';
-            const bookNodeId = 'book:' + bookId;
-            if (!nodeMap.has(bookNodeId)) {
-              addNode({
-                id: bookNodeId,
-                kind: 'book',
-                label: String(it.bookTitle || '未命名').replace(/\.[^.]+$/, '').slice(0, 14),
-                fullTitle: it.bookTitle || '未命名',
-                val: 5,
-                r: 10,
-                bookId,
-                items: [],
-              });
-            }
-            const bookNode = nodeMap.get(bookNodeId);
-            if (!bookNode.items.some((x) => x.highlightId === it.highlightId)) {
-              bookNode.items.push(it);
-            }
-
-            const hlNodeId = 'hl:' + bookId + '::' + it.highlightId;
-            const hasNote = Boolean(it.note && String(it.note).trim());
-            const hasAi = Boolean(it.answer && String(it.answer).trim());
-            const hlNode = addNode({
-              id: hlNodeId,
-              kind: 'highlight',
-              label: String(it.note || it.text || '').replace(/\s+/g, ' ').slice(0, 22),
-              val: hasNote ? 2.6 : 1.4,
-              r: hasNote ? 6.5 : 4.6,
-              color: GRAPH_COLORS[it.color] || GRAPH_COLORS.amber,
-              hasNote,
-              hasAi,
-              themeKey: themeNodeId,
-              rgb,
-              data: it,
-            });
-
-            links.push({
-              source: themeNodeId,
-              target: hlNodeId,
-              kind: 'theme',
-              relation: it.color === 'sky' ? '追问' : hasNote ? '批注' : '归属',
-              curvature: 0.12,
-              rgb,
-            });
-            addNeighbor(themeNodeId, hlNodeId);
-
-            const bookEdgeKey = `${bookNodeId}->${hlNodeId}`;
-            if (!links.some((l) => l._key === bookEdgeKey)) {
-              links.push({
-                _key: bookEdgeKey,
-                source: bookNodeId,
-                target: hlNodeId,
-                kind: 'book',
-                relation: '出自',
-                curvature: 0.08,
-              });
-              addNeighbor(bookNodeId, hlNodeId);
+        // Index AI insights/answers from themes payload if present
+        const answerMap = new Map();
+        (Array.isArray(themes) ? themes : []).forEach((th) => {
+          (th.items || []).forEach((it) => {
+            if (it && it.bookId && it.highlightId && it.answer) {
+              answerMap.set(`${it.bookId}::${it.highlightId}`, it.answer);
             }
           });
         });
 
+        // 1. Add Books & Meaningful Highlights directly from library books
+        (Array.isArray(books) ? books : []).forEach((b) => {
+          if (!b || !b.id) return;
+          const bookTitle = String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').trim();
+          const bookHighlights = Array.isArray(b.highlights) ? b.highlights : [];
+          const kept = bookHighlights.filter((h) => {
+            if (!h || !h.id) return false;
+            const hasNote = Boolean(h.note && String(h.note).trim());
+            const isDoubt = h.color === 'sky' || /[？?]/.test(h.note || '');
+            const isLinked = linkedHlIds.has(`${b.id}::${h.id}`);
+            if (doubtsOnly) return isDoubt;
+            if (showPlain) return true;
+            return hasNote || isDoubt || isLinked;
+          });
+          if (kept.length === 0) return;
+
+          const bookNodeId = 'book:' + b.id;
+          addNode({
+            id: bookNodeId,
+            kind: 'book',
+            label: bookTitle.slice(0, 14),
+            fullTitle: bookTitle,
+            r: Math.min(13, 8 + Math.sqrt(kept.length) * 0.9),
+            bookId: b.id,
+            items: [],
+          });
+          const bookNode = nodeMap.get(bookNodeId);
+
+          kept.forEach((h) => {
+            const hlKey = `${b.id}::${h.id}`;
+            const hlNodeId = 'hl:' + hlKey;
+            const hasNote = Boolean(h.note && String(h.note).trim());
+            const answer = answerMap.get(hlKey) || '';
+            const itemData = {
+              bookId: b.id,
+              bookTitle,
+              highlightId: h.id,
+              color: h.color || 'amber',
+              text: h.text || '',
+              note: h.note || '',
+              answer,
+              chapterTitle: h.chapterTitle || '',
+            };
+            bookNode.items.push(itemData);
+
+            addNode({
+              id: hlNodeId,
+              kind: 'highlight',
+              label: String(h.note || h.text || '').replace(/\s+/g, ' ').slice(0, 20),
+              r: hasNote ? 5.5 : 4.2,
+              color: GRAPH_COLORS[h.color] || GRAPH_COLORS.amber,
+              hasNote,
+              hasAi: Boolean(answer),
+              data: itemData,
+            });
+
+            links.push({
+              source: bookNodeId,
+              target: hlNodeId,
+              kind: 'book',
+              curvature: 0.08,
+            });
+            addNeighbor(bookNodeId, hlNodeId);
+          });
+        });
+
+        // 2. Only attach real AI-generated themes (skip generic fallback buckets)
+        const realThemes = (Array.isArray(themes) ? themes : []).filter((th) => th && !PRESET_THEME_IDS.has(th.id));
+        realThemes.forEach((th) => {
+          const matchedNodes = (th.items || [])
+            .map((it) => nodeMap.get(`hl:${it.bookId}::${it.highlightId}`))
+            .filter(Boolean);
+          if (matchedNodes.length < 2) return;
+          const themeNodeId = 'theme:' + (th.id || th.title);
+          addNode({
+            id: themeNodeId,
+            kind: 'theme',
+            label: th.title || '主题',
+            r: Math.min(14, 9 + Math.sqrt(matchedNodes.length) * 0.9),
+            data: th,
+            count: matchedNodes.length,
+          });
+          matchedNodes.forEach((hn) => {
+            links.push({
+              source: themeNodeId,
+              target: hn.id,
+              kind: 'theme',
+              curvature: 0.14,
+            });
+            addNeighbor(themeNodeId, hn.id);
+          });
+        });
+
+        // 3. Explicit cross-book / thought links
         (Array.isArray(resolvedLinks) ? resolvedLinks : []).forEach((row) => {
           const aId = 'hl:' + row.fromBook.id + '::' + row.fromHighlight.id;
           const bId = 'hl:' + row.toBook.id + '::' + row.toHighlight.id;
@@ -175,23 +173,15 @@
               source: aId,
               target: bId,
               kind: 'link',
-              relation: (row.link && row.link.relation) || '思想共鸣',
-              curvature: 0.24,
+              relation: (row.link && row.link.relation) || '思想关联',
+              curvature: 0.22,
             });
             addNeighbor(aId, bId);
           }
         });
 
-        // Compute degree centrality to subtly scale highlight node radius
-        nodes.forEach((n) => {
-          if (n.kind === 'highlight') {
-            const deg = (neighborMap.get(n.id) && neighborMap.get(n.id).size) || 1;
-            n.r = Math.min(9.5, n.r + Math.max(0, deg - 2) * 1.1);
-          }
-        });
-
         return { nodes, links, nodeMap, neighborMap };
-      }, [themes, books, resolvedLinks, filter]);
+      }, [themes, books, resolvedLinks, showPlain, doubtsOnly]);
 
       // Apply local 1-hop subgraph filter when enabled
       const graphData = useMemo(() => {
@@ -214,7 +204,6 @@
       stateRef.current.neighborMap = fullTopology.neighborMap;
       stateRef.current.selectedId = selectedNode ? selectedNode.id : '';
 
-      // Search matches for Fly-to dropdown
       const searchMatches = useMemo(() => {
         const q = search.trim().toLowerCase();
         if (!q) return [];
@@ -232,9 +221,8 @@
         stateRef.current.selectedId = node.id;
         setSearch('');
         if (typeof node.x === 'number' && typeof node.y === 'number') {
-          const z = node.kind === 'highlight' ? 2.4 : 1.75;
-          fgRef.current.centerAt(node.x + 90 / z, node.y, 650);
-          fgRef.current.zoom(z, 650);
+          fgRef.current.centerAt(node.x, node.y, 550);
+          fgRef.current.zoom(node.kind === 'highlight' ? 2.1 : 1.5, 550);
         }
       };
 
@@ -255,13 +243,13 @@
               .nodeId('id')
               .nodeRelSize(4)
               .linkCurvature('curvature')
-              .d3AlphaDecay(0.025)
-              .d3VelocityDecay(0.32)
-              .cooldownTicks(140)
+              .d3AlphaDecay(0.028)
+              .d3VelocityDecay(0.34)
+              .cooldownTicks(120)
               .onEngineStop(() => {
                 if (!stateRef.current.didInitialFit && fgRef.current) {
                   stateRef.current.didInitialFit = true;
-                  try { fgRef.current.zoomToFit(420, 64); } catch {}
+                  try { fgRef.current.zoomToFit(380, 64); } catch {}
                 }
               })
               .onZoom((tr) => { stateRef.current.zoom = tr.k || 1; })
@@ -274,98 +262,51 @@
                 if (!node) return;
                 setSelectedNode((prev) => (prev && prev.id === node.id ? null : node));
                 if (typeof node.x === 'number' && typeof node.y === 'number') {
-                  const z = Math.max(stateRef.current.zoom || 1, 1.4);
-                  fg.centerAt(node.x + 90 / z, node.y, 480);
+                  fg.centerAt(node.x, node.y, 420);
                 }
               })
               .onBackgroundClick(() => {
                 setSelectedNode(null);
-              })
-              .onRenderFramePre((ctx, globalScale) => {
-                // Draw Theme Cluster Nebula Hulls (方案 A: 星云轮廓)
-                const nodes = fg.graphData().nodes || [];
-                const byTheme = new Map();
-                for (const n of nodes) {
-                  if (!n.themeKey || typeof n.x !== 'number' || typeof n.y !== 'number') continue;
-                  if (!byTheme.has(n.themeKey)) byTheme.set(n.themeKey, { rgb: n.rgb || '167,139,250', pts: [] });
-                  byTheme.get(n.themeKey).pts.push({ x: n.x, y: n.y });
-                }
-                byTheme.forEach((grp) => {
-                  if (grp.pts.length < 3) return;
-                  const hull = convexHull(grp.pts);
-                  if (hull.length < 3) return;
-                  let cx = 0, cy = 0;
-                  for (const p of hull) { cx += p.x; cy += p.y; }
-                  cx /= hull.length; cy /= hull.length;
-                  const pad = 26 / Math.max(0.6, Math.sqrt(globalScale));
-                  ctx.save();
-                  ctx.beginPath();
-                  hull.forEach((p, idx) => {
-                    const dx = p.x - cx, dy = p.y - cy;
-                    const len = Math.hypot(dx, dy) || 1;
-                    const px = p.x + (dx / len) * pad;
-                    const py = p.y + (dy / len) * pad;
-                    if (idx === 0) ctx.moveTo(px, py);
-                    else ctx.lineTo(px, py);
-                  });
-                  ctx.closePath();
-                  ctx.fillStyle = `rgba(${grp.rgb}, 0.065)`;
-                  ctx.fill();
-                  ctx.lineWidth = 1.2 / globalScale;
-                  ctx.setLineDash([5 / globalScale, 5 / globalScale]);
-                  ctx.strokeStyle = `rgba(${grp.rgb}, 0.28)`;
-                  ctx.stroke();
-                  ctx.restore();
-                });
               })
               .linkColor((link) => {
                 const focusId = stateRef.current.hoverId || stateRef.current.selectedId;
                 const s = typeof link.source === 'object' ? link.source.id : link.source;
                 const t = typeof link.target === 'object' ? link.target.id : link.target;
                 const lit = focusId && (s === focusId || t === focusId);
-                if (focusId && !lit) return 'rgba(148, 163, 184, 0.07)';
+                if (focusId && !lit) return 'rgba(148, 163, 184, 0.08)';
                 if (link.kind === 'link') return 'rgba(244, 114, 182, 0.85)';
-                if (link.kind === 'book') return 'rgba(45, 212, 191, 0.25)';
-                return lit ? `rgba(${link.rgb || '167,139,250'}, 0.82)` : `rgba(${link.rgb || '167,139,250'}, 0.28)`;
+                if (link.kind === 'theme') return lit ? 'rgba(167, 139, 250, 0.78)' : 'rgba(167, 139, 250, 0.30)';
+                return lit ? 'rgba(125, 211, 252, 0.72)' : 'rgba(148, 163, 184, 0.24)';
               })
               .linkWidth((link) => {
                 const focusId = stateRef.current.hoverId || stateRef.current.selectedId;
                 const s = typeof link.source === 'object' ? link.source.id : link.source;
                 const t = typeof link.target === 'object' ? link.target.id : link.target;
-                if (focusId && (s === focusId || t === focusId)) return 2.1;
-                return link.kind === 'link' ? 1.8 : 1;
+                if (focusId && (s === focusId || t === focusId)) return 1.8;
+                return link.kind === 'link' ? 1.6 : 0.9;
               })
-              .linkDirectionalParticles((link) => {
-                const focusId = stateRef.current.hoverId || stateRef.current.selectedId;
-                const s = typeof link.source === 'object' ? link.source.id : link.source;
-                const t = typeof link.target === 'object' ? link.target.id : link.target;
-                if (link.kind === 'link') return 3;
-                return (focusId && (s === focusId || t === focusId)) ? 2 : 0;
-              })
-              .linkDirectionalParticleWidth(2.4)
-              .linkDirectionalParticleSpeed(0.0055)
+              .linkDirectionalParticles((link) => (link.kind === 'link' ? 2 : 0))
+              .linkDirectionalParticleWidth(2.2)
+              .linkDirectionalParticleSpeed(0.005)
               .linkCanvasObjectMode(() => 'after')
               .linkCanvasObject((link, ctx, globalScale) => {
-                // 方案 B: 连线关系语义标签 (缩放足够近或高亮时显示)
-                if (!link.relation) return;
-                const focusId = stateRef.current.hoverId || stateRef.current.selectedId;
+                // Only draw edge labels on explicit semantic thought links (not book/theme edges)
+                if (link.kind !== 'link' || !link.relation) return;
                 const sObj = typeof link.source === 'object' ? link.source : null;
                 const tObj = typeof link.target === 'object' ? link.target : null;
                 if (!sObj || !tObj || !Number.isFinite(sObj.x) || !Number.isFinite(sObj.y) || !Number.isFinite(tObj.x) || !Number.isFinite(tObj.y)) return;
-                const lit = focusId && (sObj.id === focusId || tObj.id === focusId);
-                if (!lit && globalScale < 1.8) return;
                 const mx = (sObj.x + tObj.x) / 2;
                 const my = (sObj.y + tObj.y) / 2;
-                const fontSize = Math.max(8, 10.5 / Math.sqrt(globalScale));
+                const fontSize = Math.max(8, 10 / Math.sqrt(globalScale));
                 ctx.save();
-                ctx.font = `600 ${fontSize}px system-ui, sans-serif`;
+                ctx.font = `500 ${fontSize}px system-ui, sans-serif`;
                 const tw = ctx.measureText(link.relation).width;
                 const pw = tw + 8 / globalScale;
-                const ph = fontSize + 5 / globalScale;
+                const ph = fontSize + 4 / globalScale;
                 drawRoundedRect(ctx, mx - pw / 2, my - ph / 2, pw, ph, 4 / globalScale);
-                ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+                ctx.fillStyle = 'rgba(13, 17, 23, 0.88)';
                 ctx.fill();
-                ctx.fillStyle = lit ? '#e2e8f0' : 'rgba(203, 213, 225, 0.78)';
+                ctx.fillStyle = '#f9a8d4';
                 ctx.textAlign = 'center';
                 ctx.textBaseline = 'middle';
                 ctx.fillText(link.relation, mx, my);
@@ -381,87 +322,84 @@
                 ctx.save();
                 if (dimmed) ctx.globalAlpha = 0.16;
 
-                // 方案 B: 放大后高亮/笔记节点变身为微缩知识卡片
-                if (node.kind === 'highlight' && globalScale >= 1.85 && !dimmed && (isFocus || isNeighbor || globalScale >= 2.2)) {
-                  const w = 68;
-                  const h = node.data && node.data.note ? 34 : 26;
+                // Zoom-in micro-card ONLY for the focused/selected highlight node when zoomed in
+                if (node.kind === 'highlight' && isFocus && globalScale >= 1.75) {
+                  const w = 78;
+                  const h = node.hasNote ? 36 : 28;
                   const x = node.x - w / 2;
                   const y = node.y - h / 2;
-                  drawRoundedRect(ctx, x, y, w, h, 4);
-                  ctx.fillStyle = isFocus ? 'rgba(30, 41, 59, 0.96)' : 'rgba(15, 23, 42, 0.9)';
+                  drawRoundedRect(ctx, x, y, w, h, 5);
+                  ctx.fillStyle = 'rgba(17, 24, 39, 0.94)';
                   ctx.fill();
-                  ctx.lineWidth = isFocus ? 1.3 : 0.7;
-                  ctx.strokeStyle = isFocus ? '#fff' : node.color;
+                  ctx.lineWidth = 1.1;
+                  ctx.strokeStyle = node.color || '#38bdf8';
                   ctx.stroke();
-                  ctx.fillStyle = node.color;
-                  ctx.fillRect(x + 2, y + 3, 2.2, h - 6);
+                  ctx.fillStyle = node.color || '#38bdf8';
+                  ctx.fillRect(x + 2.5, y + 4, 2, h - 8);
 
                   ctx.fillStyle = '#94a3b8';
-                  ctx.font = '600 4.2px system-ui, sans-serif';
+                  ctx.font = '600 4.4px system-ui, sans-serif';
                   ctx.textAlign = 'left';
                   ctx.textBaseline = 'top';
-                  const bk = String((node.data && node.data.bookTitle) || '').slice(0, 11);
-                  ctx.fillText(bk, x + 7, y + 3.5);
+                  ctx.fillText(String((node.data && node.data.bookTitle) || '').slice(0, 12), x + 7.5, y + 4);
 
-                  ctx.fillStyle = '#f8fafc';
-                  ctx.font = '500 4.8px system-ui, sans-serif';
-                  const txt = String((node.data && (node.data.note || node.data.text)) || '').replace(/\s+/g, ' ').slice(0, 14);
-                  ctx.fillText(txt, x + 7, y + 11.5);
-                  if (node.data && node.data.note) {
+                  ctx.fillStyle = '#f1f5f9';
+                  ctx.font = '500 5px system-ui, sans-serif';
+                  const txt = String((node.data && (node.data.note || node.data.text)) || '').replace(/\s+/g, ' ').slice(0, 15);
+                  ctx.fillText(txt, x + 7.5, y + 12.5);
+                  if (node.hasNote) {
                     ctx.fillStyle = '#fde68a';
-                    ctx.font = '500 3.8px system-ui, sans-serif';
-                    ctx.fillText('📝 笔记' + (node.hasAi ? ' · ✨AI' : ''), x + 7, y + 22);
+                    ctx.font = '500 4px system-ui, sans-serif';
+                    ctx.fillText('📝 笔记' + (node.hasAi ? ' · ✨AI' : ''), x + 7.5, y + 23.5);
                   }
                   ctx.restore();
                   return;
                 }
 
-                // Standard glowing node rendering
-                const r = node.r || 6;
-                if (node.kind === 'theme') {
-                  const grad = ctx.createRadialGradient(node.x, node.y, r * 0.2, node.x, node.y, r * 1.9);
-                  grad.addColorStop(0, `rgba(${node.rgb || '167,139,250'}, 0.95)`);
-                  grad.addColorStop(0.55, `rgba(${node.rgb || '167,139,250'}, 0.35)`);
-                  grad.addColorStop(1, 'rgba(0,0,0,0)');
+                // Clean Obsidian-style circle nodes
+                const r = node.r || 5;
+                if (node.kind === 'book' || node.kind === 'theme') {
                   ctx.beginPath();
-                  ctx.arc(node.x, node.y, r * 1.9, 0, Math.PI * 2);
-                  ctx.fillStyle = grad;
+                  ctx.arc(node.x, node.y, r + 3, 0, Math.PI * 2);
+                  ctx.fillStyle = node.kind === 'book' ? 'rgba(20, 184, 166, 0.16)' : 'rgba(167, 139, 250, 0.18)';
                   ctx.fill();
                 }
 
                 if (node.kind === 'highlight' && node.hasNote) {
                   ctx.beginPath();
-                  ctx.arc(node.x, node.y, r + 2.4, 0, Math.PI * 2);
-                  ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-                  ctx.lineWidth = 1.1 / Math.sqrt(globalScale);
+                  ctx.arc(node.x, node.y, r + 2.2, 0, Math.PI * 2);
+                  ctx.strokeStyle = 'rgba(255, 255, 255, 0.65)';
+                  ctx.lineWidth = 1 / Math.sqrt(globalScale);
                   ctx.stroke();
                 }
 
                 ctx.beginPath();
                 ctx.arc(node.x, node.y, r, 0, Math.PI * 2);
-                ctx.fillStyle = node.kind === 'theme'
-                  ? `rgb(${node.rgb || '167,139,250'})`
-                  : node.kind === 'book'
-                    ? '#14b8a6'
-                    : (node.color || '#fbbf24');
+                ctx.fillStyle = node.kind === 'book'
+                  ? '#2dd4bf'
+                  : node.kind === 'theme'
+                    ? '#a78bfa'
+                    : (node.color || '#38bdf8');
                 ctx.fill();
-                ctx.lineWidth = (isFocus ? 2.4 : 1.1) / Math.sqrt(globalScale);
-                ctx.strokeStyle = isFocus ? '#ffffff' : 'rgba(255,255,255,0.55)';
-                ctx.stroke();
+                if (isFocus) {
+                  ctx.lineWidth = 2 / Math.sqrt(globalScale);
+                  ctx.strokeStyle = '#ffffff';
+                  ctx.stroke();
+                }
 
-                // Semantic Zoom Labels
-                const showLabel = node.kind === 'theme' || node.kind === 'book' || isFocus || isNeighbor || globalScale >= 2.05;
+                // Clean label policy: Books & Themes always, Highlights ONLY when hovered/selected/neighbor
+                const showLabel = node.kind === 'book' || node.kind === 'theme' || isFocus || isNeighbor;
                 if (showLabel && node.label) {
                   const text = node.kind === 'theme' ? `${node.label} (${node.count})` : node.label;
-                  const fontSize = (node.kind === 'theme' ? 13 : node.kind === 'book' ? 11 : 9.5) / Math.pow(globalScale, 0.72);
-                  ctx.font = `${node.kind === 'theme' ? '700' : '500'} ${fontSize}px system-ui, sans-serif`;
+                  const fontSize = (node.kind === 'book' ? 11.5 : node.kind === 'theme' ? 12 : 9.5) / Math.pow(globalScale, 0.72);
+                  ctx.font = `${node.kind === 'highlight' ? '400' : '600'} ${fontSize}px system-ui, sans-serif`;
                   ctx.textAlign = 'center';
                   ctx.textBaseline = 'top';
                   const ly = node.y + r + 4 / Math.sqrt(globalScale);
                   ctx.lineWidth = 3 / Math.sqrt(globalScale);
-                  ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+                  ctx.strokeStyle = 'rgba(13, 17, 23, 0.9)';
                   ctx.strokeText(text, node.x, ly);
-                  ctx.fillStyle = node.kind === 'theme' ? '#f5f3ff' : '#e2e8f0';
+                  ctx.fillStyle = isFocus ? '#ffffff' : (node.kind === 'highlight' ? '#cbd5e1' : '#f1f5f9');
                   ctx.fillText(text, node.x, ly);
                 }
                 ctx.restore();
@@ -469,11 +407,12 @@
               .nodePointerAreaPaint((node, color, ctx, globalScale) => {
                 if (!Number.isFinite(node.x) || !Number.isFinite(node.y)) return;
                 ctx.fillStyle = color;
-                if (node.kind === 'highlight' && globalScale >= 2.15) {
-                  ctx.fillRect(node.x - 34, node.y - 17, 68, 34);
+                const isFocus = (stateRef.current.hoverId || stateRef.current.selectedId) === node.id;
+                if (node.kind === 'highlight' && isFocus && globalScale >= 1.75) {
+                  ctx.fillRect(node.x - 39, node.y - 18, 78, 36);
                 } else {
                   ctx.beginPath();
-                  ctx.arc(node.x, node.y, (node.r || 6) + 5, 0, Math.PI * 2);
+                  ctx.arc(node.x, node.y, (node.r || 5) + 5, 0, Math.PI * 2);
                   ctx.fill();
                 }
               });
@@ -513,101 +452,98 @@
         fg.graphData(graphData);
         try {
           const charge = fg.d3Force('charge');
-          if (charge && typeof charge.strength === 'function') charge.strength(-175);
+          if (charge && typeof charge.strength === 'function') charge.strength(-220);
           const linkForce = fg.d3Force('link');
           if (linkForce && typeof linkForce.distance === 'function') {
-            linkForce.distance((l) => (l.kind === 'book' ? 68 : l.kind === 'link' ? 76 : 105));
+            linkForce.distance((l) => (l.kind === 'book' ? 75 : l.kind === 'link' ? 85 : 105));
           }
           fg.d3ReheatSimulation();
         } catch {}
       }, [graphData, engineReady]);
 
-      // Resize when toggling fullscreen
+      // Resize canvas cleanly whenever fullscreen or inspector pane opens/closes
       useEffect(() => {
         const timer = setTimeout(() => {
           if (!hostRef.current || !fgRef.current) return;
           const rect = hostRef.current.getBoundingClientRect();
           if (rect.width > 40 && rect.height > 40) {
             fgRef.current.width(rect.width).height(rect.height);
-            try { fgRef.current.zoomToFit(350, 48); } catch {}
+            if (!selectedNode) {
+              try { fgRef.current.zoomToFit(320, 64); } catch {}
+            }
           }
-        }, 60);
+        }, 50);
         return () => clearTimeout(timer);
-      }, [fullscreen]);
+      }, [fullscreen, Boolean(selectedNode)]);
 
       return h('div', { className: 'drw-graph-shell' + (fullscreen ? ' is-fullscreen' : '') }, [
         h('div', { key: 'bar', className: 'drw-graph-bar' }, [
-          h('div', { key: 'filters', className: 'drw-graph-filters' }, [
-            ['all', '全部节点'],
-            ['notes', '仅看有笔记'],
-            ['doubts', '仅看疑惑'],
-          ].map(([key, label]) => h('button', {
-            key, type: 'button',
-            className: 'drw-graph-pill' + (filter === key ? ' is-active' : ''),
-            onClick: () => { setFilter(key); setSelectedNode(null); setLocalOnly(false); },
-          }, label))),
           h('div', { key: 'search', className: 'drw-graph-search' }, [
             h('input', {
               key: 'in',
               type: 'search',
               value: search,
-              placeholder: '🔍 搜索主题 / 书名 / 句子定位…',
+              placeholder: '🔍 搜索书名、疑惑或笔记定位…',
               onChange: (e) => setSearch(e.target.value),
               onKeyDown: (e) => { if (e.key === 'Enter' && searchMatches[0]) flyToNode(searchMatches[0]); },
             }),
             searchMatches.length > 0 && h('div', { key: 'drop', className: 'drw-graph-drop' }, searchMatches.map((m) => h('button', {
               key: m.id, type: 'button', onClick: () => flyToNode(m),
             }, [
-              h('span', { key: 'k', className: 'drw-graph-drop-kind' }, m.kind === 'theme' ? '主题' : m.kind === 'book' ? '书籍' : '摘录'),
+              h('span', { key: 'k', className: 'drw-graph-drop-kind' }, m.kind === 'theme' ? '主题' : m.kind === 'book' ? '书籍' : '笔记'),
               h('span', { key: 'l' }, m.label || (m.data && m.data.text) || ''),
             ]))),
           ]),
           h('div', { key: 'zoom', className: 'drw-graph-zoom' }, [
+            h('button', {
+              key: 'db', type: 'button',
+              className: doubtsOnly ? 'is-active' : '',
+              onClick: () => { setDoubtsOnly((v) => !v); setSelectedNode(null); },
+            }, '仅看疑惑'),
+            h('button', {
+              key: 'pl', type: 'button',
+              className: showPlain ? 'is-active' : '',
+              onClick: () => { setShowPlain((v) => !v); setSelectedNode(null); },
+            }, '含纯划线'),
             selectedNode && h('button', {
               key: 'loc', type: 'button',
               className: localOnly ? 'is-active' : '',
-              title: '切换局部 1-hop / 全局图谱',
               onClick: () => setLocalOnly((v) => !v),
-            }, localOnly ? '🌐 全局' : '🎯 局部'),
+            }, localOnly ? '全局' : '局部 1-hop'),
             h('button', {
-              key: 'fit', type: 'button', title: '适应画布',
-              onClick: () => fgRef.current && fgRef.current.zoomToFit(400, 48),
+              key: 'fit', type: 'button',
+              onClick: () => fgRef.current && fgRef.current.zoomToFit(380, 64),
             }, '适应'),
             h('button', {
               key: 'fs', type: 'button',
               className: fullscreen ? 'is-active' : '',
-              title: fullscreen ? '退出全屏' : '全屏沉浸图谱',
               onClick: () => setFullscreen((v) => !v),
-            }, fullscreen ? '退出全屏' : '⛶ 全屏'),
+            }, fullscreen ? '退出全屏' : '全屏'),
           ]),
         ]),
-        h('div', { key: 'stage', className: 'drw-graph-stage' }, [
-          h('div', { key: 'canvas', ref: hostRef, className: 'drw-graph-canvas' }),
-          loadErr && h('div', { key: 'err', className: 'drw-error' }, `图谱引擎加载失败: ${loadErr}`),
-          !engineReady && !loadErr && h('div', { key: 'ld', className: 'drw-graph-loading' }, '正在初始化 force-graph 星图引擎…'),
-          h('div', { key: 'legend', className: 'drw-graph-legend-float' }, [
-            h('span', { key: 't' }, [h('i', { className: 'drw-gdot is-theme' }), '主题星云']),
-            h('span', { key: 'b' }, [h('i', { className: 'drw-gdot is-book' }), '书籍']),
-            h('span', { key: 'r' }, [h('i', { style: { background: GRAPH_COLORS.rose } }), '金句']),
-            h('span', { key: 's' }, [h('i', { style: { background: GRAPH_COLORS.sky } }), '疑惑']),
-            h('span', { key: 'n' }, [h('i', { className: 'drw-gdot is-noted' }), '含笔记(可放大成卡)']),
+        h('div', { key: 'body', className: 'drw-graph-body' }, [
+          h('div', { key: 'stage', className: 'drw-graph-stage' }, [
+            h('div', { key: 'canvas', ref: hostRef, className: 'drw-graph-canvas' }),
+            loadErr && h('div', { key: 'err', className: 'drw-error' }, `图谱引擎加载失败: ${loadErr}`),
+            !engineReady && !loadErr && h('div', { key: 'ld', className: 'drw-graph-loading' }, '正在初始化星图…'),
+            fullTopology.nodes.length === 0 && engineReady && h('div', { key: 'empty', className: 'drw-graph-loading' }, '暂无带笔记或疑惑的标注，可点右上角「含纯划线」或去书中写下想法。'),
+            h('div', { key: 'legend', className: 'drw-graph-legend-min' }, [
+              h('span', { key: 'b' }, [h('i', { className: 'drw-gdot is-book' }), '书籍']),
+              h('span', { key: 's' }, [h('i', { style: { background: GRAPH_COLORS.sky } }), '疑惑']),
+              h('span', { key: 'r' }, [h('i', { style: { background: GRAPH_COLORS.rose } }), '金句笔记']),
+              h('span', { key: 'l' }, [h('i', { className: 'drw-gline' }), '思想关联']),
+            ]),
+            hoveredNode && hoveredNode.kind === 'highlight' && !selectedNode && h('div', { key: 'tip', className: 'drw-graph-tip' }, [
+              h('strong', { key: 'b' }, `${hoveredNode.data.bookTitle || '未命名'}${hoveredNode.data.chapterTitle ? ` · ${hoveredNode.data.chapterTitle}` : ''}`),
+              h('p', { key: 'q' }, `“${String(hoveredNode.data.text || '').slice(0, 100)}”`),
+              hoveredNode.data.note && h('p', { key: 'n', className: 'drw-graph-tip-note' }, `笔记：${String(hoveredNode.data.note).slice(0, 80)}`),
+            ]),
           ]),
-          hoveredNode && hoveredNode.kind === 'highlight' && !selectedNode && h('div', { key: 'tip', className: 'drw-graph-tip' }, [
-            h('strong', { key: 'b' }, `${hoveredNode.data.bookTitle || '未命名'}${hoveredNode.data.chapterTitle ? ` · ${hoveredNode.data.chapterTitle}` : ''}`),
-            h('p', { key: 'q' }, `“${String(hoveredNode.data.text || '').slice(0, 110)}”`),
-            hoveredNode.data.note && h('p', { key: 'n', className: 'drw-graph-tip-note' }, `笔记：${String(hoveredNode.data.note).slice(0, 90)}`),
-          ]),
-          selectedNode && h('div', { key: 'insp', className: 'drw-graph-inspector' }, [
+          selectedNode && h('div', { key: 'insp', className: 'drw-graph-side' }, [
             h('div', { key: 'ih', className: 'drw-graph-insp-head' }, [
               h('span', { key: 'tag', className: 'drw-graph-insp-tag' },
-                selectedNode.kind === 'theme' ? '主题星云' : selectedNode.kind === 'book' ? '书目节点' : '划线批注'),
-              h('div', { key: 'acts', style: { display: 'flex', gap: 6, alignItems: 'center' } }, [
-                h('button', {
-                  key: 'loc2', type: 'button', className: 'drw-graph-pill' + (localOnly ? ' is-active' : ''),
-                  onClick: () => setLocalOnly((v) => !v),
-                }, localOnly ? '🌐 全局' : '🎯 局部'),
-                h('button', { key: 'x', type: 'button', className: 'drw-graph-insp-close', onClick: () => { setSelectedNode(null); setLocalOnly(false); } }, '✕'),
-              ]),
+                selectedNode.kind === 'theme' ? '主题线索' : selectedNode.kind === 'book' ? '书目节点' : '划线批注'),
+              h('button', { key: 'x', type: 'button', className: 'drw-graph-insp-close', onClick: () => { setSelectedNode(null); setLocalOnly(false); } }, '✕'),
             ]),
             selectedNode.kind === 'highlight' && h(React.Fragment, { key: 'hl' }, [
               h('strong', { key: 'bk', className: 'drw-graph-insp-title' }, selectedNode.data.bookTitle || '未命名'),
@@ -643,7 +579,7 @@
             ]),
             selectedNode.kind === 'book' && h(React.Fragment, { key: 'bk' }, [
               h('strong', { key: 'bt', className: 'drw-graph-insp-title' }, selectedNode.fullTitle || selectedNode.label),
-              h('span', { key: 'bc', className: 'drw-graph-insp-sub' }, `共 ${selectedNode.items.length} 条关联划线`),
+              h('span', { key: 'bc', className: 'drw-graph-insp-sub' }, `共 ${selectedNode.items.length} 条关联想法`),
               h('div', { key: 'ls', className: 'drw-graph-insp-list' }, selectedNode.items.slice(0, 10).map((it) => h('button', {
                 key: it.highlightId, type: 'button', className: 'drw-theme-item',
                 onClick: () => onOpenHighlight && onOpenHighlight(it.bookId, it.highlightId),
@@ -654,6 +590,5 @@
             ]),
           ]),
         ]),
-        h('div', { key: 'hint', className: 'drw-graph-hint' }, '提示：滚轮放大到 2x 以上时划线节点会自动展开为微缩知识卡片；可拖拽节点、搜词飞跃定位、或点击节点切至「🎯 局部图谱」。'),
       ]);
     }
