@@ -432,13 +432,6 @@ export function apply(ctx) {
     const llm = ctx.get('llm')
     if (!llm || typeof llm.prepareCall !== 'function') return null
     const routes = []
-    const defModel = ctx.get('agentDefaultModel')
-    if (defModel && typeof defModel.get === 'function') {
-      try {
-        const r = await defModel.get()
-        if (r && r.provider && r.model) routes.push(r)
-      } catch {}
-    }
     if (typeof llm.listProviders === 'function') {
       const providers = llm.listProviders() || []
       const ordered = providers.slice().sort((a, b) => (String(a.id).includes('api-key') ? -1 : 0) - (String(b.id).includes('api-key') ? -1 : 0))
@@ -446,11 +439,18 @@ export function apply(ctx) {
         try {
           const models = await llm.listModels(p.id)
           const chat = (models || []).find((m) => String(m.id).includes('chat')) || (models && models[0])
-          if (chat && !routes.some((r) => r.provider === p.id && r.model === chat.id)) {
-            routes.push({ provider: p.id, model: chat.id })
-          }
+          if (chat) routes.push({ provider: p.id, model: chat.id })
         } catch {}
       }
+    }
+    const defModel = ctx.get('agentDefaultModel')
+    if (defModel && typeof defModel.get === 'function') {
+      try {
+        const r = await defModel.get()
+        if (r && r.provider && r.model && !routes.some((x) => x.provider === r.provider && x.model === r.model)) {
+          routes.push(r)
+        }
+      } catch {}
     }
     if (routes.length === 0) throw new Error('no active LLM provider/model')
     let lastErr = null
@@ -551,19 +551,19 @@ export function apply(ctx) {
     try {
       const parsed = await invokeLlmJson(ctx, {
         prompt: [
-          '请将以下跨书划线与读者笔记按「核心思想主题 / 关注点」聚类为 3 到 7 个主题线索（若条目很少可 1-3 个）。',
-          '要求：',
-          '1. 每个主题包含：title（简短凝练的中文主题名，4-12字）、summary（1-2句概括读者在这个主题上关注什么/反复追问什么）、evolution（1句观察读者在不同书或时间先后上的思考变化或延伸）、indices（属于该主题的条目编号 i 的整数数组）。',
-          '2. 尽量覆盖所有条目，按时间脉络组织。',
+          '请将以下跨书划线与读者笔记按「相似的思想观点 / 核心母题」聚类为 3 到 6 个主题（例如：“爱与关系”、“自我与成长”、“真相与认知”、“选择与自由”等）。',
+          '严格要求：',
+          '1. 必须按句子和笔记探讨的「观点内容」聚类，绝不要按划线颜色或“金句/摘录/疑惑/笔记”这种形式分类命名！',
+          '2. 每个主题包含：title（凝练的观点主题名，4-10字，如“爱与被爱的关系”）、summary（1-2句概括这组句子共同探讨什么核心观点）、evolution（1句观察读者在这个观点上的思考脉络或追问延伸）、indices（属于该观点的条目编号 i 的整数数组，每组至少2条）。',
           '3. 只返回纯 JSON：{ "themes": [ { "title": "...", "summary": "...", "evolution": "...", "indices": [0, 1] } ] }',
           '',
           `条目列表（共 ${compactList.length} 条）：`,
           JSON.stringify(compactList),
         ].join('\n'),
-        system: '你是个人知识图谱与阅读思想线索整理助手。擅长从跨书划线、疑问与笔记中提炼长期主题与思考演变，只返回纯 JSON。',
+        system: '你是个人阅读思想图谱分析助手。擅长识别不同书摘与笔记背后相通的哲学观点、人生议题与思维脉络，只返回纯 JSON。',
         purpose: 'deep-read-theme-cluster',
         maxTokens: 2000,
-        timeoutMs: 60000,
+        timeoutMs: 35000,
       })
       if (parsed && Array.isArray(parsed.themes)) {
         themes = parsed.themes.map((th) => {
@@ -574,7 +574,7 @@ export function apply(ctx) {
           }).filter(Boolean)
           return {
             id: randomUUID().slice(0, 8),
-            title: asString(th.title, 40) || '未命名线索',
+            title: asString(th.title, 40) || '未命名观点',
             summary: asString(th.summary, 300),
             evolution: asString(th.evolution, 300),
             items,
@@ -585,17 +585,21 @@ export function apply(ctx) {
       console.warn('[drw-themes] LLM cluster fallback:', err && (err.message || err))
     }
 
-    // Fallback grouping when LLM is unavailable: focus on doubts & personal notes (skip plain un-noted quotes)
+    // Semantic keyword viewpoint fallback when LLM is unavailable
     if (themes.length === 0) {
-      const byRole = [
-        { id: 'doubts', title: '疑问与待解线索', summary: '阅读中标注为疑惑或写有追问的片段集合。', evolution: '按阅读时间顺序记录问题轨迹。', filter: (it) => it.color === 'sky' || /[？?]/.test(it.note) },
-        { id: 'notes', title: '个人思考与批注', summary: '写有个人感想、联想与评注的重点片段。', evolution: '从单点批注逐步串联为跨书思考。', filter: (it) => Boolean(it.note) },
+      const viewpointSeeds = [
+        { id: 'vp-love', title: '爱与关系', summary: '探讨爱、他人与自我映照的关系本质。', evolution: '从感性体验走向对“爱与Fear/非我”关系的追问。', re: /爱|关系|他人|非你|付出|接受|温柔|孤独|恐惧/ },
+        { id: 'vp-growth', title: '自我认知与成长', summary: '围绕自我定义、主体性与生命创造的思考。', evolution: '从外部评价转向主动创造与内在成长。', re: /自我|成长|自己|定义|主体|创造|改变|成为|生命|经验/ },
+        { id: 'vp-truth', title: '真相与认知边界', summary: '追问什么是真实、语言局限与理解的起点。', evolution: '从质疑固有成见走向重新审视“真相”。', re: /真相|真实|知道|理解|思考|逻辑|语言|怀疑|错|答案/ },
+        { id: 'vp-choice', title: '痛苦、选择与自由', summary: '面对困境、毁灭与自由意志时的思考片段。', evolution: '在矛盾与痛苦中探寻选择的意义。', re: /选择|自由|痛苦|苦难|毁灭|决定|目的|意义|愿望/ },
       ]
       const used = new Set()
-      for (const grp of byRole) {
-        const items = allItems.filter((it) => !used.has(it.key) && grp.filter(it))
-        items.forEach((it) => used.add(it.key))
-        if (items.length > 0) themes.push({ id: grp.id, title: grp.title, summary: grp.summary, evolution: grp.evolution, items })
+      for (const vp of viewpointSeeds) {
+        const items = allItems.filter((it) => !used.has(it.key) && vp.re.test(`${it.text || ''} ${it.note || ''}`))
+        if (items.length >= 2) {
+          items.forEach((it) => used.add(it.key))
+          themes.push({ id: vp.id, title: vp.title, summary: vp.summary, evolution: vp.evolution, items })
+        }
       }
     }
 

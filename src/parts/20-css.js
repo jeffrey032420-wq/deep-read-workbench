@@ -730,6 +730,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-graph-legend-min span{display:inline-flex;align-items:center;gap:5px}
 .drw-graph-legend-min i{display:inline-block;width:7px;height:7px;border-radius:50%}
 .drw-gdot.is-book{background:#2dd4bf}
+.drw-gdot.is-theme{background:#a78bfa}
 .drw-gline{width:14px!important;height:2px!important;border-radius:1px!important;background:#f472b6}
 .drw-graph-side{width:265px;flex:none;overflow-y:auto;padding:12px;border-radius:10px;background:#161b22;border:1px solid rgba(240,246,252,.1);color:#f0f6fc;display:flex;flex-direction:column;gap:8px;max-height:520px}
 .drw-graph-shell.is-fullscreen .drw-graph-side{max-height:none;background:rgba(22,27,34,.95);color:#f0f6fc}

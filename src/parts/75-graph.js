@@ -137,21 +137,26 @@
           });
         });
 
-        // 2. Only attach real AI-generated themes (skip generic fallback buckets)
+        // 2. Attach viewpoint clusters (skip only legacy generic bucket ids if still cached)
         const realThemes = (Array.isArray(themes) ? themes : []).filter((th) => th && !PRESET_THEME_IDS.has(th.id));
         realThemes.forEach((th) => {
-          const matchedNodes = (th.items || [])
-            .map((it) => nodeMap.get(`hl:${it.bookId}::${it.highlightId}`))
-            .filter(Boolean);
-          if (matchedNodes.length < 2) return;
+          // Include highlights belonging to this viewpoint (prefer already-kept nodes; also allow noted/themed highlights)
+          const matchedNodes = [];
+          (th.items || []).forEach((it) => {
+            if (!it || !it.bookId || !it.highlightId) return;
+            const hlId = `hl:${it.bookId}::${it.highlightId}`;
+            const existing = nodeMap.get(hlId);
+            if (existing) matchedNodes.push(existing);
+          });
+          if (matchedNodes.length === 0) return;
           const themeNodeId = 'theme:' + (th.id || th.title);
           addNode({
             id: themeNodeId,
             kind: 'theme',
-            label: th.title || '主题',
+            label: th.title || '观点',
             r: Math.min(14, 9 + Math.sqrt(matchedNodes.length) * 0.9),
             data: th,
-            count: matchedNodes.length,
+            count: (th.items || []).length,
           });
           matchedNodes.forEach((hn) => {
             links.push({
@@ -529,6 +534,7 @@
             fullTopology.nodes.length === 0 && engineReady && h('div', { key: 'empty', className: 'drw-graph-loading' }, '暂无带笔记或疑惑的标注，可点右上角「含纯划线」或去书中写下想法。'),
             h('div', { key: 'legend', className: 'drw-graph-legend-min' }, [
               h('span', { key: 'b' }, [h('i', { className: 'drw-gdot is-book' }), '书籍']),
+              h('span', { key: 't' }, [h('i', { className: 'drw-gdot is-theme' }), '观点主题']),
               h('span', { key: 's' }, [h('i', { style: { background: GRAPH_COLORS.sky } }), '疑惑']),
               h('span', { key: 'r' }, [h('i', { style: { background: GRAPH_COLORS.rose } }), '金句笔记']),
               h('span', { key: 'l' }, [h('i', { className: 'drw-gline' }), '思想关联']),
