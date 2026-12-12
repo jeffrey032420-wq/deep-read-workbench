@@ -1069,7 +1069,13 @@ export function apply(ctx) {
         if (!book || !book.id) { writeJson(response, 400, { ok: false }); return }
         const st = readSharedState()
         const idx = st.books.findIndex((b) => b.id === book.id)
-        if (idx >= 0) st.books[idx] = book
+        if (idx >= 0) {
+          const prev = st.books[idx]
+          if (prev && Array.isArray(prev.highlights) && prev.highlights.length > 1 && (!Array.isArray(book.highlights) || book.highlights.length === 0)) {
+            book.highlights = prev.highlights
+          }
+          st.books[idx] = book
+        }
         else st.books.unshift(book)
         writeSharedState(st)
         writeJson(response, 200, { ok: true })
