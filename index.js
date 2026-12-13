@@ -1229,9 +1229,9 @@ export function apply(ctx) {
       `  Start-Sleep -Milliseconds 300`,
       `  Start-Process -FilePath '${exeEsc}' -WorkingDirectory '${dirEsc}' -WindowStyle Normal`,
       `}`,
-    ].join('; ')
+    ].join('\n')
     const encoded = Buffer.from(psScript, 'utf16le').toString('base64')
-    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { detached: true, stdio: 'ignore' }).unref()
+    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { windowsHide: true, stdio: 'ignore' })
     return { ok: true, exePath: cfg.exePath, downloadsPath: cfg.downloadsPath, watching: true }
   }
   function readSharedState() {
