@@ -439,8 +439,9 @@
       const uploadRef = useRef(null);
       const [now, setNow] = useState(() => Date.now());
       const [themeData, setThemeData] = useState(() => themeClusters.get());
+      const [questionData, setQuestionData] = useState(() => questionBook.get());
       const [expandedThemes, setExpandedThemes] = useState({});
-      const [themeView, setThemeView] = useState('graph');
+      const [themeView, setThemeView] = useState('questions');
       const [, bumpAi] = useState(0);
       const t = props.t || tr;
       const spoilerOn = useSpoiler();
@@ -452,6 +453,10 @@
       useEffect(() => {
         themeClusters.load();
         return themeClusters.subscribe(setThemeData);
+      }, []);
+      useEffect(() => {
+        questionBook.load();
+        return questionBook.subscribe(setQuestionData);
       }, []);
       useEffect(() => {
         for (const b of books) {
@@ -663,7 +668,12 @@
             themeData.obsidianSynced && h('span', { key: 'ob', className: 'drw-ai-ob', title: '已同步至 Obsidian Notes/思想线索' }, 'OB ✓'),
           ]),
           h('div', { key: 'r', className: 'drw-theme-actions' }, [
-            ((themeData.themes && themeData.themes.length > 0) || highlightTotal > 0) && h('div', { key: 'seg', className: 'drw-theme-seg' }, [
+            h('div', { key: 'seg', className: 'drw-theme-seg' }, [
+              h('button', {
+                key: 'q', type: 'button',
+                className: themeView === 'questions' ? 'is-active' : '',
+                onClick: () => setThemeView('questions'),
+              }, `❓ 问题本${(questionData.questions && questionData.questions.length) ? ` (${questionData.questions.length})` : ''}`),
               h('button', {
                 key: 'g', type: 'button',
                 className: themeView === 'graph' ? 'is-active' : '',
@@ -680,7 +690,7 @@
                 onClick: () => setThemeView('cards'),
               }, '📋 卡片视图'),
             ]),
-            h('button', {
+            themeView !== 'questions' && h('button', {
               key: 'btn',
               type: 'button',
               className: 'drw-theme-btn',
@@ -690,25 +700,34 @@
           ]),
         ]),
         themeData.error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, themeData.error),
-        themeView === 'timeline'
-          ? h(TimelineView, {
-            key: 'timeline',
-            themes: themeData.themes || [],
+        themeView === 'questions'
+          ? h(QuestionsView, {
+            key: 'questions',
+            data: questionData,
             books,
+            onScan: (allBooks, qid) => questionBook.scanClues(allBooks, qid),
+            onUpdate: (qid, patch) => questionBook.update(qid, patch),
             onOpenHighlight: openFromShelf,
           })
-          : (!themeData.themes || themeData.themes.length === 0)
-            ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题图谱」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，生成可拖拽交互的知识连线图谱并同步到 Obsidian。')
-            : (themeView === 'graph'
-              ? h(ThemeGraph, {
-                key: 'graph',
-                themes: themeData.themes,
-                books,
-                resolvedLinks,
-                onOpenHighlight: openFromShelf,
-                loading: themeData.loading,
-              })
-              : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
+          : themeView === 'timeline'
+            ? h(TimelineView, {
+              key: 'timeline',
+              themes: themeData.themes || [],
+              books,
+              onOpenHighlight: openFromShelf,
+            })
+            : (!themeData.themes || themeData.themes.length === 0)
+              ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题图谱」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，生成可拖拽交互的知识连线图谱并同步到 Obsidian。')
+              : (themeView === 'graph'
+                ? h(ThemeGraph, {
+                  key: 'graph',
+                  themes: themeData.themes,
+                  books,
+                  resolvedLinks,
+                  onOpenHighlight: openFromShelf,
+                  loading: themeData.loading,
+                })
+                : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
             const items = Array.isArray(th.items) ? th.items : [];
             const isOpen = !!expandedThemes[th.id];
             const visibleItems = isOpen ? items : items.slice(0, 4);

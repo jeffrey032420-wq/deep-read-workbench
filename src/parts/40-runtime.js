@@ -929,6 +929,102 @@
       };
     })();
 
+    const questionBook = (() => {
+      let state = { updatedAt: 0, questions: [], loading: false, scanningId: '', error: '' };
+      const listeners = new Set();
+      const emit = () => { listeners.forEach((fn) => { try { fn(state); } catch {} }); };
+
+      async function load() {
+        try {
+          const res = await fetch(`${HOST_ROUTE}?questions=1`, { credentials: 'same-origin' });
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              ...state,
+              updatedAt: json.updatedAt || 0,
+              questions: Array.isArray(json.questions) ? json.questions : [],
+              error: '',
+            };
+            emit();
+          }
+        } catch {}
+      }
+
+      async function scanClues(allBooks, questionId) {
+        state = { ...state, loading: !questionId, scanningId: questionId || '', error: '' };
+        emit();
+        try {
+          const payloadBooks = (Array.isArray(allBooks) ? allBooks : []).map((b) => ({
+            id: b.id,
+            title: b.title || b.name,
+            name: b.name,
+            highlights: Array.isArray(b.highlights) ? b.highlights : [],
+          }));
+          const res = await fetch(HOST_ROUTE, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              op: 'syncQuestions',
+              sessionId: bridge.sessionId || 'default',
+              books: payloadBooks,
+              questionId: questionId || '',
+            }),
+          });
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              updatedAt: json.updatedAt || Date.now(),
+              questions: Array.isArray(json.questions) ? json.questions : [],
+              loading: false,
+              scanningId: '',
+              error: '',
+            };
+          } else {
+            state = { ...state, loading: false, scanningId: '', error: (json && json.error) || '线索扫描失败' };
+          }
+        } catch (err) {
+          state = { ...state, loading: false, scanningId: '', error: String(err && err.message || err) };
+        }
+        emit();
+        return state;
+      }
+
+      async function update(questionId, patch) {
+        try {
+          const res = await fetch(HOST_ROUTE, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              op: 'updateQuestion',
+              sessionId: bridge.sessionId || 'default',
+              questionId,
+              ...(patch || {}),
+            }),
+          });
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              ...state,
+              updatedAt: json.updatedAt || Date.now(),
+              questions: Array.isArray(json.questions) ? json.questions : state.questions,
+              error: '',
+            };
+            emit();
+          }
+        } catch {}
+      }
+
+      return {
+        get: () => state,
+        load,
+        scanClues,
+        update,
+        subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      };
+    })();
+
     function addHighlight(bookId, highlight) {
       const book = library.get(bookId);
       if (!book) return undefined;

@@ -869,3 +869,146 @@
         })),
       ]);
     }
+
+    const Q_STATUSES = [
+      { id: 'open', label: '未解决', tone: 'open' },
+      { id: 'clues', label: '有线索', tone: 'clues' },
+      { id: 'resolved', label: '想通了', tone: 'resolved' },
+      { id: 'shifted', label: '改变了看法', tone: 'shifted' },
+    ];
+
+    /** Open Questions notebook: blue highlights & question notes as evolving inquiries with directional cross-book clues. */
+    function QuestionsView(props) {
+      const { data, books = [], onScan, onUpdate, onOpenHighlight } = props;
+      const questions = Array.isArray(data && data.questions) ? data.questions : [];
+      const [statusFilter, setStatusFilter] = useState('all');
+      const [editingId, setEditingId] = useState('');
+      const [draftReflect, setDraftReflect] = useState('');
+
+      const counts = useMemo(() => {
+        const map = { all: questions.length, open: 0, clues: 0, resolved: 0, shifted: 0 };
+        questions.forEach((q) => {
+          const st = q && q.status ? q.status : 'open';
+          if (map[st] !== undefined) map[st] += 1;
+        });
+        return map;
+      }, [questions]);
+
+      const visible = statusFilter === 'all'
+        ? questions
+        : questions.filter((q) => (q.status || 'open') === statusFilter);
+
+      return h('div', { className: 'drw-q-wrap' }, [
+        h('div', { key: 'bar', className: 'drw-q-bar' }, [
+          h('div', { key: 'st', className: 'drw-tl-pills' }, [
+            h('button', {
+              key: 'all', type: 'button',
+              className: 'drw-graph-pill' + (statusFilter === 'all' ? ' is-active' : ''),
+              onClick: () => setStatusFilter('all'),
+            }, `全部 (${counts.all})`),
+            ...Q_STATUSES.map((s) => h('button', {
+              key: s.id, type: 'button',
+              className: 'drw-graph-pill' + (statusFilter === s.id ? ' is-active' : ''),
+              onClick: () => setStatusFilter(s.id),
+            }, `${s.label} (${counts[s.id]})`)),
+          ]),
+          h('button', {
+            key: 'scan', type: 'button', className: 'drw-theme-btn',
+            disabled: !!(data && data.loading),
+            onClick: () => onScan && onScan(books, ''),
+          }, (data && data.loading) ? 'AI 跨书检索线索中…' : '✨ AI 跨书找线索'),
+        ]),
+        data && data.error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, data.error),
+        visible.length === 0
+          ? h('div', { key: 'emp', className: 'drw-state' }, questions.length === 0
+            ? '问题本还是空的。阅读时用蓝色高亮标记疑惑，或在笔记里写下带问号的问题，它们会自动收录到这里。'
+            : '当前状态下还没有问题。')
+          : h('div', { key: 'list', className: 'drw-q-list' }, visible.map((q) => {
+            const st = q.status || 'open';
+            const clues = Array.isArray(q.clues) ? q.clues : [];
+            const isEditing = editingId === q.id;
+            const isScanning = data && data.scanningId === q.id;
+            return h('article', { key: q.id, className: 'drw-q-card', 'data-status': st }, [
+              h('div', { key: 'top', className: 'drw-q-top' }, [
+                h('div', { key: 'title', className: 'drw-q-title' }, q.prompt || q.note || q.quote),
+                h('div', { key: 'strow', className: 'drw-q-status-row', role: 'group', 'aria-label': '问题状态' }, Q_STATUSES.map((opt) => h('button', {
+                  key: opt.id, type: 'button',
+                  className: 'drw-q-status-btn' + (st === opt.id ? ' is-active' : ''),
+                  'data-tone': opt.tone,
+                  onClick: () => onUpdate && onUpdate(q.id, { status: opt.id }),
+                }, opt.label))),
+              ]),
+              h('div', { key: 'orig', className: 'drw-q-orig' }, [
+                h('div', { key: 'm', className: 'drw-q-meta' }, [
+                  h('span', { key: 'b', className: 'drw-q-book' }, `《${cleanBookShortTitle(q.bookTitle)}》`),
+                  q.chapterTitle && h('span', { key: 'c' }, `· ${q.chapterTitle}`),
+                  q.createdAt && h('span', { key: 'd' }, `· ${dayKeyOf(q.createdAt)}`),
+                  h('button', {
+                    key: 'go', type: 'button', className: 'drw-q-link',
+                    onClick: () => onOpenHighlight && onOpenHighlight(q.bookId, q.highlightId),
+                  }, '📖 原文'),
+                  h('button', {
+                    key: 'find', type: 'button', className: 'drw-q-link',
+                    disabled: Boolean(isScanning || (data && data.loading)),
+                    onClick: () => onScan && onScan(books, q.id),
+                  }, isScanning ? '检索中…' : '🔍 找线索'),
+                ]),
+                q.quote && q.quote !== q.prompt && h('blockquote', { key: 'qt', className: 'drw-q-quote' }, `“${q.quote.slice(0, 160)}${q.quote.length > 160 ? '…' : ''}”`),
+              ]),
+              clues.length > 0 && h('div', { key: 'clues', className: 'drw-q-clues' }, [
+                h('div', { key: 'ch', className: 'drw-q-clues-head' }, `跨书 / 后续线索（${clues.length}）`),
+                ...clues.map((cl) => h('div', { key: cl.id, className: 'drw-q-clue' }, [
+                  h('div', { key: 'cm', className: 'drw-q-clue-meta' }, [
+                    h('span', { key: 'st', className: 'drw-q-stance', 'data-stance': cl.stance || '呼应' }, cl.stance || '呼应'),
+                    h('span', { key: 'bk' }, `《${cleanBookShortTitle(cl.bookTitle)}》${cl.chapterTitle ? ` · ${cl.chapterTitle}` : ''}`),
+                    cl.createdAt && h('span', { key: 'dt' }, shortDateOf(cl.createdAt)),
+                    h('button', {
+                      key: 'rm', type: 'button', className: 'drw-q-clue-rm', title: '移除这条线索',
+                      onClick: () => onUpdate && onUpdate(q.id, { removeClueId: cl.id }),
+                    }, '×'),
+                  ]),
+                  cl.relation && h('div', { key: 'rel', className: 'drw-q-clue-rel' }, cl.relation),
+                  h('button', {
+                    key: 'qbtn', type: 'button', className: 'drw-q-clue-quote',
+                    onClick: () => onOpenHighlight && onOpenHighlight(cl.bookId, cl.highlightId),
+                  }, `“${String(cl.quote || cl.note || '').slice(0, 130)}${String(cl.quote || cl.note || '').length > 130 ? '…' : ''}”`),
+                ])),
+              ]),
+              h('div', { key: 'ref', className: 'drw-q-reflect' }, isEditing
+                ? [
+                  h('textarea', {
+                    key: 'ta', className: 'drw-q-textarea', rows: 2,
+                    value: draftReflect,
+                    placeholder: '写下你现在的理解、想通的点，或看法发生了什么变化…',
+                    onChange: (e) => setDraftReflect(e.target.value),
+                  }),
+                  h('div', { key: 'acts', className: 'drw-q-reflect-acts' }, [
+                    h('button', {
+                      key: 'sv', type: 'button', className: 'drw-theme-btn',
+                      onClick: () => { onUpdate && onUpdate(q.id, { reflection: draftReflect }); setEditingId(''); },
+                    }, '保存思考'),
+                    h('button', {
+                      key: 'cc', type: 'button', className: 'drw-graph-pill',
+                      onClick: () => setEditingId(''),
+                    }, '取消'),
+                  ]),
+                ]
+                : [
+                  q.reflection
+                    ? h('div', { key: 'rv', className: 'drw-q-reflect-text' }, [
+                      h('strong', { key: 'l' }, '我的思考进展：'),
+                      h('span', { key: 'v' }, q.reflection),
+                      h('button', {
+                        key: 'ed', type: 'button', className: 'drw-q-link',
+                        onClick: () => { setEditingId(q.id); setDraftReflect(q.reflection || ''); },
+                      }, '编辑'),
+                    ])
+                    : h('button', {
+                      key: 'add', type: 'button', className: 'drw-q-add-reflect',
+                      onClick: () => { setEditingId(q.id); setDraftReflect(''); },
+                    }, '＋ 记录现在的想法 / 结论'),
+                ]),
+            ]);
+          })),
+      ]);
+    }

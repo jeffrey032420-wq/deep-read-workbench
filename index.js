@@ -20,6 +20,7 @@ const SHARED_DIR = process.env.DRW_SHARED_DIR || 'C:\\Users\\梁泽丰\\Document
 const OBSIDIAN_VAULT = process.env.DRW_OBSIDIAN_VAULT || 'C:\\Users\\梁泽丰\\Documents\\Obsidian Vault'
 const AI_INSIGHTS_FILE = join(SHARED_DIR, 'ai-insights.json')
 const THEMES_FILE = join(SHARED_DIR, 'themes.json')
+const QUESTIONS_FILE = join(SHARED_DIR, 'questions.json')
 const MAX_CHAPTERS = 600
 const MAX_CHAPTER_CHARS = 60000
 const MAX_CONTEXT_CHARS = 24000
@@ -656,6 +657,237 @@ export function apply(ctx) {
     return result
   }
 
+  function readQuestions() {
+    try {
+      if (!existsSync(QUESTIONS_FILE)) return { updatedAt: 0, questions: [] }
+      const parsed = JSON.parse(readFileSync(QUESTIONS_FILE, 'utf8'))
+      return {
+        updatedAt: asInt(parsed && parsed.updatedAt, 0),
+        questions: Array.isArray(parsed && parsed.questions) ? parsed.questions : [],
+      }
+    } catch {
+      return { updatedAt: 0, questions: [] }
+    }
+  }
+
+  function writeQuestions(data) {
+    ensureShared()
+    writeFileSync(QUESTIONS_FILE, JSON.stringify(data || { updatedAt: Date.now(), questions: [] }, null, 2), 'utf8')
+  }
+
+  function shortBookTitle(raw) {
+    const base = asString(raw, 200).replace(/\.[^.]+$/, '').trim()
+    return base.split(/[（(]/)[0].trim() || base || '未命名书目'
+  }
+
+  function relativeGapLabel(fromTs, toTs) {
+    const a = Number(fromTs)
+    const b = Number(toTs)
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a <= 0 || b <= 0) return '此前'
+    const diffDays = Math.round((b - a) / (24 * 60 * 60 * 1000))
+    if (diffDays <= 0) return '同日'
+    if (diffDays < 7) return `${diffDays} 天前`
+    if (diffDays < 30) return `${Math.max(1, Math.round(diffDays / 7))} 周前`
+    return `${Math.max(1, Math.round(diffDays / 30))} 个月前`
+  }
+
+  function isQuestionHighlight(h) {
+    if (!h || !h.id) return false
+    return h.color === 'sky' || /[？?]/.test(String(h.note || ''))
+  }
+
+  function syncQuestionsFromBooks(books) {
+    const store = readQuestions()
+    const byId = new Map((store.questions || []).map((q) => [q.id, q]))
+    let changed = false
+    for (const b of (Array.isArray(books) ? books : [])) {
+      if (!b || !b.id) continue
+      const bookTitle = shortBookTitle(b.title || b.name)
+      for (const h of (Array.isArray(b.highlights) ? b.highlights : [])) {
+        if (!isQuestionHighlight(h)) continue
+        const qid = `q:${b.id}::${h.id}`
+        const text = asString(h.text, 600).trim()
+        const note = asString(h.note, 600).trim()
+        const chapterTitle = asString(h.chapterTitle, 160).trim() || `第 ${asInt(h.chapterIndex, 0) + 1} 章`
+        const createdAt = asInt(h.createdAt, 0) || Date.now()
+        const existing = byId.get(qid)
+        if (!existing) {
+          const prompt = (note || text || '未命名疑问').replace(/\s+/g, ' ').slice(0, 120)
+          byId.set(qid, {
+            id: qid,
+            bookId: asString(b.id, 160),
+            bookTitle,
+            highlightId: asString(h.id, 160),
+            chapterTitle,
+            quote: text,
+            note,
+            prompt,
+            createdAt,
+            status: 'open',
+            reflection: '',
+            clues: [],
+          })
+          changed = true
+        } else {
+          // Keep user's status, reflection, clues, and custom prompt; refresh synced quote/note/bookTitle
+          if (existing.bookTitle !== bookTitle || existing.quote !== text || existing.note !== note || existing.chapterTitle !== chapterTitle) {
+            existing.bookTitle = bookTitle
+            existing.quote = text
+            existing.note = note
+            existing.chapterTitle = chapterTitle
+            changed = true
+          }
+        }
+      }
+    }
+    const questions = [...byId.values()].sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0))
+    const next = { updatedAt: changed ? Date.now() : (store.updatedAt || Date.now()), questions }
+    if (changed || !existsSync(QUESTIONS_FILE)) writeQuestions(next)
+    return next
+  }
+
+  function zhBigrams(str) {
+    const s = String(str || '').toLowerCase()
+    const set = new Set()
+    for (const run of s.match(/[\u3400-\u9fff]+/g) || []) {
+      for (let i = 0; i < run.length - 1; i += 1) set.add(run.slice(i, i + 2))
+    }
+    for (const w of s.match(/[a-z]{3,}/g) || []) set.add(w)
+    return set
+  }
+
+  async function scanCluesForQuestions(ctx, books, targetQuestionId = '') {
+    const bookList = Array.isArray(books) && books.length > 0 ? books : (readSharedState().books || [])
+    const store = syncQuestionsFromBooks(bookList)
+    const questions = store.questions || []
+    const targets = targetQuestionId
+      ? questions.filter((q) => q.id === targetQuestionId)
+      : questions
+    if (targets.length === 0) return { ...store, matched: 0 }
+
+    const candidates = []
+    for (const b of bookList) {
+      if (!b || !b.id) continue
+      const bookTitle = shortBookTitle(b.title || b.name)
+      for (const h of (Array.isArray(b.highlights) ? b.highlights : [])) {
+        if (!h || !h.id) continue
+        const text = asString(h.text, 500).trim()
+        const note = asString(h.note, 400).trim()
+        if (!text && !note) continue
+        candidates.push({
+          idx: candidates.length,
+          key: `${b.id}::${h.id}`,
+          bookId: asString(b.id, 160),
+          bookTitle,
+          highlightId: asString(h.id, 160),
+          chapterTitle: asString(h.chapterTitle, 120).trim() || `第 ${asInt(h.chapterIndex, 0) + 1} 章`,
+          text,
+          note,
+          createdAt: asInt(h.createdAt, 0) || Date.now(),
+        })
+      }
+    }
+    if (candidates.length === 0) return { ...store, matched: 0 }
+
+    const compactQuestions = targets.slice(0, 15).map((q, qi) => ({
+      qi,
+      id: q.id,
+      book: q.bookTitle,
+      question: q.prompt,
+      quote: String(q.quote || '').slice(0, 90),
+    }))
+    const compactCandidates = candidates.slice(-60).map((c) => ({
+      ci: c.idx,
+      book: c.bookTitle,
+      text: c.text.slice(0, 100),
+      note: c.note.slice(0, 80),
+    }))
+
+    let matches = []
+    try {
+      const parsed = await invokeLlmJson(ctx, {
+        prompt: [
+          '下面有两组数据：一组是读者的「开放问题列表」，另一组是读者在各本书中的「划线与笔记候选列表」。',
+          '请找出哪些候选段落真正「回应、补充、反驳或转向」了某个开放问题（优先跨书呼应，也可以是同一本书后续章节的回应；禁止把问题本身配给自己，也不要硬凑无关段落）。',
+          '要求：',
+          '1. 每个问题最多选 3 条最有启发性的线索，宁缺毋滥。',
+          '2. stance 只能是：呼应 | 补充 | 反驳 | 转向。',
+          '3. reason 用一句简洁的话（25-55字）直接点明这段话如何回应读者的那个疑问。',
+          '4. 只返回纯 JSON：{ "matches": [ { "qi": 0, "ci": 12, "stance": "呼应", "reason": "..." } ] }',
+          '',
+          '开放问题列表：',
+          JSON.stringify(compactQuestions),
+          '',
+          '划线候选列表：',
+          JSON.stringify(compactCandidates),
+        ].join('\n'),
+        system: '你是深度阅读问题追踪助手，只做有方向性的思想回应匹配，不凑数，只返回纯 JSON。',
+        purpose: 'deep-read-question-clues',
+        maxTokens: 1600,
+        timeoutMs: 35000,
+      })
+      if (parsed && Array.isArray(parsed.matches)) {
+        matches = parsed.matches
+      }
+    } catch (err) {
+      console.warn('[drw-questions] LLM clue scan fallback:', err && (err.message || err))
+    }
+
+    // Lexical fallback if LLM returned no matches
+    if (matches.length === 0) {
+      const candTokens = candidates.map((c) => zhBigrams(`${c.text} ${c.note}`))
+      targets.forEach((q, qi) => {
+        const qTok = zhBigrams(`${q.prompt} ${q.quote}`)
+        if (qTok.size === 0) return
+        const scored = []
+        candidates.forEach((c, idx) => {
+          if (c.bookId === q.bookId && c.highlightId === q.highlightId) return
+          let overlap = 0
+          for (const t of qTok) if (candTokens[idx].has(t)) overlap += 1
+          if (overlap >= 3) scored.push({ ci: c.idx, overlap, cross: c.bookId !== q.bookId ? 1 : 0 })
+        })
+        scored.sort((a, b) => (b.cross - a.cross) || (b.overlap - a.overlap))
+        for (const s of scored.slice(0, 2)) {
+          matches.push({ qi, ci: s.ci, stance: '呼应', reason: '两处段落围绕相近的核心概念展开了呼应与延伸。' })
+        }
+      })
+    }
+
+    let addedCount = 0
+    for (const m of matches) {
+      const q = compactQuestions[asInt(m && m.qi, -1)]
+      const realQ = q ? questions.find((item) => item.id === q.id) : null
+      const cand = candidates.find((c) => c.idx === asInt(m && m.ci, -1))
+      if (!realQ || !cand) continue
+      if (cand.bookId === realQ.bookId && cand.highlightId === realQ.highlightId) continue
+      if (!Array.isArray(realQ.clues)) realQ.clues = []
+      const clueId = `${cand.bookId}::${cand.highlightId}`
+      if (realQ.clues.some((cl) => cl.id === clueId)) continue
+      const gap = relativeGapLabel(realQ.createdAt, cand.createdAt)
+      const gapPrefix = gap === '同日' ? '' : `${gap}`
+      const reason = asString(m.reason, 220).trim() || '与该疑问形成思想呼应。'
+      const stance = ['呼应', '补充', '反驳', '转向'].includes(m.stance) ? m.stance : '呼应'
+      realQ.clues.push({
+        id: clueId,
+        bookId: cand.bookId,
+        bookTitle: cand.bookTitle,
+        highlightId: cand.highlightId,
+        chapterTitle: cand.chapterTitle,
+        quote: cand.text,
+        note: cand.note,
+        createdAt: cand.createdAt,
+        stance,
+        relation: `这段在回应你${gapPrefix ? ` ${gapPrefix}` : ''}在《${realQ.bookTitle}》里的疑问：${reason}`,
+      })
+      if (realQ.status === 'open') realQ.status = 'clues'
+      addedCount += 1
+    }
+
+    const updated = { updatedAt: Date.now(), questions }
+    writeQuestions(updated)
+    return { ...updated, matched: addedCount }
+  }
+
   const aiQueue = []
   let aiRunning = false
 
@@ -744,6 +976,11 @@ export function apply(ctx) {
     const bMap = latest[book.id] || (latest[book.id] = {})
     bMap[highlight.id] = finalInsight
     writeAiInsights(latest)
+    try {
+      if (isQuestionHighlight(highlight)) {
+        syncQuestionsFromBooks(readSharedState().books || [])
+      }
+    } catch {}
   }
 
   async function pumpAiQueue() {
@@ -794,6 +1031,11 @@ export function apply(ctx) {
         }
         if (url.searchParams.get('themes') === '1') {
           const data = readThemes()
+          writeJson(response, 200, { ok: true, ...data })
+          return
+        }
+        if (url.searchParams.get('questions') === '1') {
+          const data = syncQuestionsFromBooks(readSharedState().books || [])
           writeJson(response, 200, { ok: true, ...data })
           return
         }
@@ -1004,6 +1246,46 @@ export function apply(ctx) {
         } catch (error) {
           writeJson(response, 500, { ok: false, error: String(error && error.message || error) })
         }
+        return
+      }
+
+      if (body.op === 'syncQuestions') {
+        try {
+          const data = await scanCluesForQuestions(ctx, body.books, asString(body.questionId, 160))
+          writeJson(response, 200, { ok: true, ...data })
+        } catch (error) {
+          writeJson(response, 500, { ok: false, error: String(error && error.message || error) })
+        }
+        return
+      }
+
+      if (body.op === 'updateQuestion') {
+        const qid = asString(body.questionId, 200)
+        if (!qid) {
+          writeJson(response, 400, { ok: false, error: 'missing questionId' })
+          return
+        }
+        const store = readQuestions()
+        const target = (store.questions || []).find((q) => q && q.id === qid)
+        if (!target) {
+          writeJson(response, 404, { ok: false, error: 'question not found' })
+          return
+        }
+        if (typeof body.status === 'string' && ['open', 'clues', 'resolved', 'shifted'].includes(body.status)) {
+          target.status = body.status
+        }
+        if (typeof body.reflection === 'string') {
+          target.reflection = body.reflection.slice(0, 1200)
+        }
+        if (typeof body.prompt === 'string' && body.prompt.trim()) {
+          target.prompt = body.prompt.trim().slice(0, 200)
+        }
+        if (typeof body.removeClueId === 'string' && body.removeClueId) {
+          target.clues = (Array.isArray(target.clues) ? target.clues : []).filter((c) => c && c.id !== body.removeClueId)
+        }
+        store.updatedAt = Date.now()
+        writeQuestions(store)
+        writeJson(response, 200, { ok: true, ...store })
         return
       }
 

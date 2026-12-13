@@ -1592,6 +1592,48 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-tl-item-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dsw-alias-label-secondary)}
 .drw-tl-item-quote{font-size:12.5px;line-height:1.5;color:var(--dsw-alias-label-primary)}
 .drw-tl-item-note{font-size:12px;line-height:1.45;color:#fde68a;background:color-mix(in srgb,#f59e0b 10%,transparent);padding:5px 8px;border-radius:7px}
+.drw-q-wrap{display:flex;flex-direction:column;gap:12px}
+.drw-q-bar{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.drw-q-list{display:flex;flex-direction:column;gap:12px}
+.drw-q-card{display:flex;flex-direction:column;gap:9px;padding:14px 16px;border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent);border-left:3px solid #38bdf8}
+.drw-q-card[data-status=clues]{border-left-color:#f59e0b}
+.drw-q-card[data-status=resolved]{border-left-color:#10b981}
+.drw-q-card[data-status=shifted]{border-left-color:#a78bfa}
+.drw-q-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.drw-q-title{flex:1;min-width:220px;font-size:14.5px;font-weight:700;line-height:1.45;color:var(--dsw-alias-label-primary)}
+.drw-q-status-row{display:inline-flex;gap:3px;padding:2px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 6%,transparent);flex:none}
+.drw-q-status-btn{border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-size:11px;padding:3px 8px;border-radius:999px;cursor:pointer;white-space:nowrap;transition:all .14s ease}
+.drw-q-status-btn:hover{color:var(--dsw-alias-label-primary)}
+.drw-q-status-btn.is-active[data-tone=open]{background:rgba(56,189,248,.22);color:#7dd3fc;font-weight:600}
+.drw-q-status-btn.is-active[data-tone=clues]{background:rgba(245,158,11,.22);color:#fcd34d;font-weight:600}
+.drw-q-status-btn.is-active[data-tone=resolved]{background:rgba(16,185,129,.22);color:#6ee7b7;font-weight:600}
+.drw-q-status-btn.is-active[data-tone=shifted]{background:rgba(167,139,250,.24);color:#ddd6fe;font-weight:600}
+.drw-q-orig{display:flex;flex-direction:column;gap:5px}
+.drw-q-meta{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;color:var(--dsw-alias-label-secondary)}
+.drw-q-book{color:var(--dsw-alias-label-primary);font-weight:500}
+.drw-q-link{border:0;background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);color:var(--dsw-alias-label-secondary);font-size:11px;padding:2px 8px;border-radius:999px;cursor:pointer}
+.drw-q-link:hover:not(:disabled){color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 14%,transparent)}
+.drw-q-quote{margin:0;padding:6px 10px;border-left:2px solid color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);font-size:12px;line-height:1.55;color:var(--dsw-alias-label-secondary)}
+.drw-q-clues{display:flex;flex-direction:column;gap:6px;padding-top:4px;border-top:1px dashed color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent)}
+.drw-q-clues-head{font-size:11.5px;font-weight:600;color:var(--dsw-alias-brand-primary)}
+.drw-q-clue{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:9px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent)}
+.drw-q-clue-meta{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dsw-alias-label-secondary);flex-wrap:wrap}
+.drw-q-stance{font-size:10.5px;font-weight:650;padding:1px 6px;border-radius:4px;background:rgba(245,158,11,.18);color:#fcd34d}
+.drw-q-stance[data-stance="反驳"]{background:rgba(244,63,94,.18);color:#fda4af}
+.drw-q-stance[data-stance="转向"]{background:rgba(167,139,250,.2);color:#ddd6fe}
+.drw-q-stance[data-stance="补充"]{background:rgba(56,189,248,.18);color:#7dd3fc}
+.drw-q-clue-rm{margin-left:auto;border:0;background:transparent;color:var(--dsw-alias-label-secondary);cursor:pointer;font-size:13px;padding:0 4px}
+.drw-q-clue-rm:hover{color:#f43f5e}
+.drw-q-clue-rel{font-size:12px;line-height:1.5;color:var(--dsw-alias-label-primary)}
+.drw-q-clue-quote{border:0;background:transparent;text-align:left;padding:0;font:inherit;font-size:11.5px;line-height:1.45;color:var(--dsw-alias-label-secondary);cursor:pointer}
+.drw-q-clue-quote:hover{color:var(--dsw-alias-brand-primary)}
+.drw-q-reflect{display:flex;flex-direction:column;gap:6px;padding-top:4px}
+.drw-q-reflect-text{display:flex;align-items:baseline;gap:6px;flex-wrap:wrap;font-size:12px;line-height:1.5;padding:7px 10px;border-radius:8px;background:color-mix(in srgb,#10b981 10%,transparent);color:var(--dsw-alias-label-primary)}
+.drw-q-add-reflect{align-self:flex-start;border:0;background:transparent;color:var(--dsw-alias-label-secondary);font-size:11.5px;cursor:pointer;padding:2px 0}
+.drw-q-add-reflect:hover{color:var(--dsw-alias-brand-primary)}
+.drw-q-textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.5;resize:vertical;outline:none}
+.drw-q-textarea:focus{border-color:var(--dsw-alias-brand-primary)}
+.drw-q-reflect-acts{display:flex;align-items:center;gap:8px}
 .drw-graph-hint{font-size:11px;color:var(--dsw-alias-label-secondary);padding:0 2px}
 `;
 
@@ -2977,6 +3019,102 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         get: () => state,
         load,
         cluster,
+        subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
+      };
+    })();
+
+    const questionBook = (() => {
+      let state = { updatedAt: 0, questions: [], loading: false, scanningId: '', error: '' };
+      const listeners = new Set();
+      const emit = () => { listeners.forEach((fn) => { try { fn(state); } catch {} }); };
+
+      async function load() {
+        try {
+          const res = await fetch(`${HOST_ROUTE}?questions=1`, { credentials: 'same-origin' });
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              ...state,
+              updatedAt: json.updatedAt || 0,
+              questions: Array.isArray(json.questions) ? json.questions : [],
+              error: '',
+            };
+            emit();
+          }
+        } catch {}
+      }
+
+      async function scanClues(allBooks, questionId) {
+        state = { ...state, loading: !questionId, scanningId: questionId || '', error: '' };
+        emit();
+        try {
+          const payloadBooks = (Array.isArray(allBooks) ? allBooks : []).map((b) => ({
+            id: b.id,
+            title: b.title || b.name,
+            name: b.name,
+            highlights: Array.isArray(b.highlights) ? b.highlights : [],
+          }));
+          const res = await fetch(HOST_ROUTE, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              op: 'syncQuestions',
+              sessionId: bridge.sessionId || 'default',
+              books: payloadBooks,
+              questionId: questionId || '',
+            }),
+          });
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              updatedAt: json.updatedAt || Date.now(),
+              questions: Array.isArray(json.questions) ? json.questions : [],
+              loading: false,
+              scanningId: '',
+              error: '',
+            };
+          } else {
+            state = { ...state, loading: false, scanningId: '', error: (json && json.error) || '线索扫描失败' };
+          }
+        } catch (err) {
+          state = { ...state, loading: false, scanningId: '', error: String(err && err.message || err) };
+        }
+        emit();
+        return state;
+      }
+
+      async function update(questionId, patch) {
+        try {
+          const res = await fetch(HOST_ROUTE, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({
+              op: 'updateQuestion',
+              sessionId: bridge.sessionId || 'default',
+              questionId,
+              ...(patch || {}),
+            }),
+          });
+          const json = await res.json();
+          if (json && json.ok) {
+            state = {
+              ...state,
+              updatedAt: json.updatedAt || Date.now(),
+              questions: Array.isArray(json.questions) ? json.questions : state.questions,
+              error: '',
+            };
+            emit();
+          }
+        } catch {}
+      }
+
+      return {
+        get: () => state,
+        load,
+        scanClues,
+        update,
         subscribe: (fn) => { listeners.add(fn); return () => listeners.delete(fn); },
       };
     })();
@@ -6320,6 +6458,149 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       ]);
     }
 
+    const Q_STATUSES = [
+      { id: 'open', label: '未解决', tone: 'open' },
+      { id: 'clues', label: '有线索', tone: 'clues' },
+      { id: 'resolved', label: '想通了', tone: 'resolved' },
+      { id: 'shifted', label: '改变了看法', tone: 'shifted' },
+    ];
+
+    /** Open Questions notebook: blue highlights & question notes as evolving inquiries with directional cross-book clues. */
+    function QuestionsView(props) {
+      const { data, books = [], onScan, onUpdate, onOpenHighlight } = props;
+      const questions = Array.isArray(data && data.questions) ? data.questions : [];
+      const [statusFilter, setStatusFilter] = useState('all');
+      const [editingId, setEditingId] = useState('');
+      const [draftReflect, setDraftReflect] = useState('');
+
+      const counts = useMemo(() => {
+        const map = { all: questions.length, open: 0, clues: 0, resolved: 0, shifted: 0 };
+        questions.forEach((q) => {
+          const st = q && q.status ? q.status : 'open';
+          if (map[st] !== undefined) map[st] += 1;
+        });
+        return map;
+      }, [questions]);
+
+      const visible = statusFilter === 'all'
+        ? questions
+        : questions.filter((q) => (q.status || 'open') === statusFilter);
+
+      return h('div', { className: 'drw-q-wrap' }, [
+        h('div', { key: 'bar', className: 'drw-q-bar' }, [
+          h('div', { key: 'st', className: 'drw-tl-pills' }, [
+            h('button', {
+              key: 'all', type: 'button',
+              className: 'drw-graph-pill' + (statusFilter === 'all' ? ' is-active' : ''),
+              onClick: () => setStatusFilter('all'),
+            }, `全部 (${counts.all})`),
+            ...Q_STATUSES.map((s) => h('button', {
+              key: s.id, type: 'button',
+              className: 'drw-graph-pill' + (statusFilter === s.id ? ' is-active' : ''),
+              onClick: () => setStatusFilter(s.id),
+            }, `${s.label} (${counts[s.id]})`)),
+          ]),
+          h('button', {
+            key: 'scan', type: 'button', className: 'drw-theme-btn',
+            disabled: !!(data && data.loading),
+            onClick: () => onScan && onScan(books, ''),
+          }, (data && data.loading) ? 'AI 跨书检索线索中…' : '✨ AI 跨书找线索'),
+        ]),
+        data && data.error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, data.error),
+        visible.length === 0
+          ? h('div', { key: 'emp', className: 'drw-state' }, questions.length === 0
+            ? '问题本还是空的。阅读时用蓝色高亮标记疑惑，或在笔记里写下带问号的问题，它们会自动收录到这里。'
+            : '当前状态下还没有问题。')
+          : h('div', { key: 'list', className: 'drw-q-list' }, visible.map((q) => {
+            const st = q.status || 'open';
+            const clues = Array.isArray(q.clues) ? q.clues : [];
+            const isEditing = editingId === q.id;
+            const isScanning = data && data.scanningId === q.id;
+            return h('article', { key: q.id, className: 'drw-q-card', 'data-status': st }, [
+              h('div', { key: 'top', className: 'drw-q-top' }, [
+                h('div', { key: 'title', className: 'drw-q-title' }, q.prompt || q.note || q.quote),
+                h('div', { key: 'strow', className: 'drw-q-status-row', role: 'group', 'aria-label': '问题状态' }, Q_STATUSES.map((opt) => h('button', {
+                  key: opt.id, type: 'button',
+                  className: 'drw-q-status-btn' + (st === opt.id ? ' is-active' : ''),
+                  'data-tone': opt.tone,
+                  onClick: () => onUpdate && onUpdate(q.id, { status: opt.id }),
+                }, opt.label))),
+              ]),
+              h('div', { key: 'orig', className: 'drw-q-orig' }, [
+                h('div', { key: 'm', className: 'drw-q-meta' }, [
+                  h('span', { key: 'b', className: 'drw-q-book' }, `《${cleanBookShortTitle(q.bookTitle)}》`),
+                  q.chapterTitle && h('span', { key: 'c' }, `· ${q.chapterTitle}`),
+                  q.createdAt && h('span', { key: 'd' }, `· ${dayKeyOf(q.createdAt)}`),
+                  h('button', {
+                    key: 'go', type: 'button', className: 'drw-q-link',
+                    onClick: () => onOpenHighlight && onOpenHighlight(q.bookId, q.highlightId),
+                  }, '📖 原文'),
+                  h('button', {
+                    key: 'find', type: 'button', className: 'drw-q-link',
+                    disabled: Boolean(isScanning || (data && data.loading)),
+                    onClick: () => onScan && onScan(books, q.id),
+                  }, isScanning ? '检索中…' : '🔍 找线索'),
+                ]),
+                q.quote && q.quote !== q.prompt && h('blockquote', { key: 'qt', className: 'drw-q-quote' }, `“${q.quote.slice(0, 160)}${q.quote.length > 160 ? '…' : ''}”`),
+              ]),
+              clues.length > 0 && h('div', { key: 'clues', className: 'drw-q-clues' }, [
+                h('div', { key: 'ch', className: 'drw-q-clues-head' }, `跨书 / 后续线索（${clues.length}）`),
+                ...clues.map((cl) => h('div', { key: cl.id, className: 'drw-q-clue' }, [
+                  h('div', { key: 'cm', className: 'drw-q-clue-meta' }, [
+                    h('span', { key: 'st', className: 'drw-q-stance', 'data-stance': cl.stance || '呼应' }, cl.stance || '呼应'),
+                    h('span', { key: 'bk' }, `《${cleanBookShortTitle(cl.bookTitle)}》${cl.chapterTitle ? ` · ${cl.chapterTitle}` : ''}`),
+                    cl.createdAt && h('span', { key: 'dt' }, shortDateOf(cl.createdAt)),
+                    h('button', {
+                      key: 'rm', type: 'button', className: 'drw-q-clue-rm', title: '移除这条线索',
+                      onClick: () => onUpdate && onUpdate(q.id, { removeClueId: cl.id }),
+                    }, '×'),
+                  ]),
+                  cl.relation && h('div', { key: 'rel', className: 'drw-q-clue-rel' }, cl.relation),
+                  h('button', {
+                    key: 'qbtn', type: 'button', className: 'drw-q-clue-quote',
+                    onClick: () => onOpenHighlight && onOpenHighlight(cl.bookId, cl.highlightId),
+                  }, `“${String(cl.quote || cl.note || '').slice(0, 130)}${String(cl.quote || cl.note || '').length > 130 ? '…' : ''}”`),
+                ])),
+              ]),
+              h('div', { key: 'ref', className: 'drw-q-reflect' }, isEditing
+                ? [
+                  h('textarea', {
+                    key: 'ta', className: 'drw-q-textarea', rows: 2,
+                    value: draftReflect,
+                    placeholder: '写下你现在的理解、想通的点，或看法发生了什么变化…',
+                    onChange: (e) => setDraftReflect(e.target.value),
+                  }),
+                  h('div', { key: 'acts', className: 'drw-q-reflect-acts' }, [
+                    h('button', {
+                      key: 'sv', type: 'button', className: 'drw-theme-btn',
+                      onClick: () => { onUpdate && onUpdate(q.id, { reflection: draftReflect }); setEditingId(''); },
+                    }, '保存思考'),
+                    h('button', {
+                      key: 'cc', type: 'button', className: 'drw-graph-pill',
+                      onClick: () => setEditingId(''),
+                    }, '取消'),
+                  ]),
+                ]
+                : [
+                  q.reflection
+                    ? h('div', { key: 'rv', className: 'drw-q-reflect-text' }, [
+                      h('strong', { key: 'l' }, '我的思考进展：'),
+                      h('span', { key: 'v' }, q.reflection),
+                      h('button', {
+                        key: 'ed', type: 'button', className: 'drw-q-link',
+                        onClick: () => { setEditingId(q.id); setDraftReflect(q.reflection || ''); },
+                      }, '编辑'),
+                    ])
+                    : h('button', {
+                      key: 'add', type: 'button', className: 'drw-q-add-reflect',
+                      onClick: () => { setEditingId(q.id); setDraftReflect(''); },
+                    }, '＋ 记录现在的想法 / 结论'),
+                ]),
+            ]);
+          })),
+      ]);
+    }
+
 /* ---- 80-library.js ---- */
     function UploadBox(props) {
       const { busy, onFiles } = props;
@@ -6762,8 +7043,9 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       const uploadRef = useRef(null);
       const [now, setNow] = useState(() => Date.now());
       const [themeData, setThemeData] = useState(() => themeClusters.get());
+      const [questionData, setQuestionData] = useState(() => questionBook.get());
       const [expandedThemes, setExpandedThemes] = useState({});
-      const [themeView, setThemeView] = useState('graph');
+      const [themeView, setThemeView] = useState('questions');
       const [, bumpAi] = useState(0);
       const t = props.t || tr;
       const spoilerOn = useSpoiler();
@@ -6775,6 +7057,10 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       useEffect(() => {
         themeClusters.load();
         return themeClusters.subscribe(setThemeData);
+      }, []);
+      useEffect(() => {
+        questionBook.load();
+        return questionBook.subscribe(setQuestionData);
       }, []);
       useEffect(() => {
         for (const b of books) {
@@ -6986,7 +7272,12 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
             themeData.obsidianSynced && h('span', { key: 'ob', className: 'drw-ai-ob', title: '已同步至 Obsidian Notes/思想线索' }, 'OB ✓'),
           ]),
           h('div', { key: 'r', className: 'drw-theme-actions' }, [
-            ((themeData.themes && themeData.themes.length > 0) || highlightTotal > 0) && h('div', { key: 'seg', className: 'drw-theme-seg' }, [
+            h('div', { key: 'seg', className: 'drw-theme-seg' }, [
+              h('button', {
+                key: 'q', type: 'button',
+                className: themeView === 'questions' ? 'is-active' : '',
+                onClick: () => setThemeView('questions'),
+              }, `❓ 问题本${(questionData.questions && questionData.questions.length) ? ` (${questionData.questions.length})` : ''}`),
               h('button', {
                 key: 'g', type: 'button',
                 className: themeView === 'graph' ? 'is-active' : '',
@@ -7003,7 +7294,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
                 onClick: () => setThemeView('cards'),
               }, '📋 卡片视图'),
             ]),
-            h('button', {
+            themeView !== 'questions' && h('button', {
               key: 'btn',
               type: 'button',
               className: 'drw-theme-btn',
@@ -7013,25 +7304,34 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           ]),
         ]),
         themeData.error && h('div', { key: 'err', className: 'drw-error', role: 'alert' }, themeData.error),
-        themeView === 'timeline'
-          ? h(TimelineView, {
-            key: 'timeline',
-            themes: themeData.themes || [],
+        themeView === 'questions'
+          ? h(QuestionsView, {
+            key: 'questions',
+            data: questionData,
             books,
+            onScan: (allBooks, qid) => questionBook.scanClues(allBooks, qid),
+            onUpdate: (qid, patch) => questionBook.update(qid, patch),
             onOpenHighlight: openFromShelf,
           })
-          : (!themeData.themes || themeData.themes.length === 0)
-            ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题图谱」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，生成可拖拽交互的知识连线图谱并同步到 Obsidian。')
-            : (themeView === 'graph'
-              ? h(ThemeGraph, {
-                key: 'graph',
-                themes: themeData.themes,
-                books,
-                resolvedLinks,
-                onOpenHighlight: openFromShelf,
-                loading: themeData.loading,
-              })
-              : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
+          : themeView === 'timeline'
+            ? h(TimelineView, {
+              key: 'timeline',
+              themes: themeData.themes || [],
+              books,
+              onOpenHighlight: openFromShelf,
+            })
+            : (!themeData.themes || themeData.themes.length === 0)
+              ? h('div', { key: 'empty', className: 'drw-state' }, '点击右上角「✨ 生成主题图谱」，AI 将按核心主题自动聚类你的跨书划线、疑问与笔记，生成可拖拽交互的知识连线图谱并同步到 Obsidian。')
+              : (themeView === 'graph'
+                ? h(ThemeGraph, {
+                  key: 'graph',
+                  themes: themeData.themes,
+                  books,
+                  resolvedLinks,
+                  onOpenHighlight: openFromShelf,
+                  loading: themeData.loading,
+                })
+                : h('div', { key: 'grid', className: 'drw-theme-grid' }, themeData.themes.map((th) => {
             const items = Array.isArray(th.items) ? th.items : [];
             const isOpen = !!expandedThemes[th.id];
             const visibleItems = isOpen ? items : items.slice(0, 4);
