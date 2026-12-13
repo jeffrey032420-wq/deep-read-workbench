@@ -1217,8 +1217,15 @@ export function apply(ctx) {
     const cfg = resolveZlibConfig()
     if (!cfg.exePath) return { ok: false, error: '未找到 Z-Library 桌面端可执行文件', ...cfg }
     startZlibWatcher()
-    const child = spawn(cfg.exePath, [], { detached: true, stdio: 'ignore', windowsHide: false })
-    child.unref()
+    // Launch via explorer.exe so Windows opens/focuses the GUI app in the interactive desktop session
+    spawn('explorer.exe', [cfg.exePath], { detached: true, stdio: 'ignore' }).unref()
+    // Also bring any existing minimized Z-Library window to the foreground
+    try {
+      spawn('powershell.exe', [
+        '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
+        `Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);' -Name Win -Namespace Z; Get-Process | Where-Object { $_.ProcessName -match 'z-?lib' -and $_.MainWindowHandle -ne 0 } | ForEach-Object { [Z.Win]::ShowWindow($_.MainWindowHandle, 9) | Out-Null; [Z.Win]::SetForegroundWindow($_.MainWindowHandle) | Out-Null }`,
+      ], { detached: true, stdio: 'ignore' }).unref()
+    } catch {}
     return { ok: true, exePath: cfg.exePath, downloadsPath: cfg.downloadsPath, watching: true }
   }
   function readSharedState() {
