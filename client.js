@@ -1369,11 +1369,11 @@ body[data-ds-dark-theme] .drw-shelf-primary,[data-drw-skin=ink] .drw-shelf-prima
 @container (max-width:560px){.drw-shelf-hero{grid-template-columns:112px minmax(0,1fr);gap:15px}.drw-shelf-cover-wrap{width:108px;height:154px}.drw-shelf-cover-title{font-size:20px;margin-top:20px}.drw-shelf-title{font-size:26px}.drw-shelf-list{grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:18px 14px}.drw-shelf-note-card{transform:none}.drw-full-shelf .drw-shelf-hero{grid-template-columns:112px minmax(0,1fr)}.drw-full-shelf .drw-shelf-cover-wrap{width:108px;height:154px}.drw-full-shelf .drw-shelf-title{font-size:30px}}
 
 /* Full-workspace shelf: clean Apple Books / Readest two-column reading room. */
-.drw-full-shelf{position:fixed;inset:0;z-index:2000;overflow:hidden;background:var(--dsw-alias-bg-base,#0e1015);opacity:1}
+.drw-full-shelf{position:fixed;inset:0;z-index:2000;overflow:hidden;background-color:#0f1218;background-image:linear-gradient(var(--dsw-alias-bg-base,#0f1218),var(--dsw-alias-bg-base,#0f1218));opacity:1}
 body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw-full-shelf) aside:not(:has(.drw-full-shelf)):not(.drw-shelf-rail),body:has(.drw-full-shelf) main:not(:has(.drw-full-shelf)),body:has(.drw-full-shelf) [data-drw-reader]{opacity:0!important;pointer-events:none!important}
-.drw-full-shelf .drw-root{height:100vh;min-height:100vh}
+.drw-full-shelf .drw-root{height:100vh;min-height:100vh;background-color:#0f1218;background-image:linear-gradient(var(--dsw-alias-bg-base,#0f1218),var(--dsw-alias-bg-base,#0f1218))}
 .drw-shelf-shell{display:grid;grid-template-columns:210px minmax(0,1fr);height:100vh;min-height:0}
-.drw-shelf-rail{display:flex;flex-direction:column;min-height:0;padding:52px 14px 20px;background:var(--dsw-alias-bg-layer-1,#14171f);border-right:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);box-sizing:border-box}
+.drw-shelf-rail{display:flex;flex-direction:column;min-height:0;padding:52px 14px 20px;background-color:#141820;background-image:linear-gradient(var(--dsw-alias-bg-layer-1,#141820),var(--dsw-alias-bg-layer-1,#141820));border-right:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);box-sizing:border-box}
 .drw-shelf-brand{padding:0 12px 22px;font:22px/1.2 var(--drw-serif);font-weight:600;letter-spacing:.03em;color:var(--dsw-alias-label-primary)}
 .drw-shelf-nav{display:flex;flex-direction:column;gap:4px}
 .drw-shelf-nav button{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border:none;border-radius:10px;background:none;color:var(--dsw-alias-label-secondary);font:13.5px var(--drw-ui);text-align:left;cursor:pointer;transition:background .14s ease,color .14s ease}
