@@ -6198,7 +6198,17 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           if (data && data.ok) {
             setWatching(true);
             startZlibPoll();
-            if (runtime.overlay) runtime.overlay.toast('已启动 Z-Library 桌面端，下载完成后自动加入书架', 'ok');
+            if (data.protocolUrl) {
+              try {
+                const link = document.createElement('a');
+                link.href = data.protocolUrl;
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+                link.remove();
+              } catch {}
+            }
+            if (runtime.overlay) runtime.overlay.toast('已触发启动 Z-Library 桌面端，下载完成后自动加入书架', 'ok');
           } else if (runtime.overlay) {
             runtime.overlay.toast((data && data.error) || '未检测到 Z-Library 桌面端', 'error');
           }
