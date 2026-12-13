@@ -440,9 +440,17 @@ export function apply(ctx) {
       const ordered = providers.slice().sort((a, b) => (String(a.id).includes('api-key') ? -1 : 0) - (String(b.id).includes('api-key') ? -1 : 0))
       for (const p of ordered) {
         try {
-          const models = await llm.listModels(p.id)
-          const chat = (models || []).find((m) => String(m.id).includes('chat')) || (models && models[0])
-          if (chat) routes.push({ provider: p.id, model: chat.id })
+          const models = (await llm.listModels(p.id)) || []
+          const sortedModels = models.slice().sort((a, b) => {
+            const sa = String(a && a.id || '').includes('chat') ? -2 : String(a && a.id || '').includes('flash') ? -1 : 0
+            const sb = String(b && b.id || '').includes('chat') ? -2 : String(b && b.id || '').includes('flash') ? -1 : 0
+            return sa - sb
+          })
+          for (const m of sortedModels.slice(0, 3)) {
+            if (m && m.id && !routes.some((x) => x.provider === p.id && x.model === m.id)) {
+              routes.push({ provider: p.id, model: m.id })
+            }
+          }
         } catch {}
       }
     }
@@ -823,8 +831,8 @@ export function apply(ctx) {
         ].join('\n'),
         system: '你是深度阅读问题追踪助手，只做有方向性的思想回应匹配，不凑数，只返回纯 JSON。',
         purpose: 'deep-read-question-clues',
-        maxTokens: 1600,
-        timeoutMs: 35000,
+        maxTokens: 2800,
+        timeoutMs: 40000,
       })
       if (parsed && Array.isArray(parsed.matches)) {
         matches = parsed.matches
