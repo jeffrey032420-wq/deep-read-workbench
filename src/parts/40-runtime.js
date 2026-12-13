@@ -118,8 +118,26 @@
       ...createEmitter(),
       open: false,
       mode: 'library',
-      show(mode = 'library') { this.mode = mode; this.open = true; this.emit(); },
-      hide() { this.open = false; this.emit(); },
+      returnBookId: null,
+      show(mode = 'library', returnBookId) {
+        if (returnBookId !== undefined) this.returnBookId = returnBookId || null;
+        else if (!this.open) {
+          const cur = activeBook();
+          this.returnBookId = cur ? cur.id : null;
+        }
+        this.mode = mode;
+        this.open = true;
+        this.emit();
+      },
+      hide() {
+        const backBookId = this.returnBookId;
+        this.open = false;
+        this.returnBookId = null;
+        this.emit();
+        if (backBookId && !activeBook()) {
+          openBookInReaderLane(backBookId);
+        }
+      },
     };
     let skipAutoOpen = false;
     /** A book picked in the full shelf goes to the reading lane, not the current chat. */

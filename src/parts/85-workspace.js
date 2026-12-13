@@ -71,17 +71,19 @@
 
     async function activateLaneAction(lane, workspaceId) {
       if (lane.id === 'marks') {
+        const prev = activeBook();
         if (immersiveActive()) exitImmersive();
         setSoloReader(false);
-        fullShelf.show('marks');
+        fullShelf.show('marks', prev ? prev.id : fullShelf.returnBookId);
         await syncLaneRoles();
         await openLane(lane, workspaceId);
         return;
       }
       if (lane.id === 'note') {
+        const prev = activeBook();
         if (immersiveActive()) exitImmersive();
         setSoloReader(false);
-        fullShelf.show('note');
+        fullShelf.show('note', prev ? prev.id : fullShelf.returnBookId);
         await syncLaneRoles();
         await openLane(lane, workspaceId);
         return;
@@ -200,12 +202,16 @@
         return () => window.removeEventListener('keydown', onKey);
       }, [state.open]);
       if (!state.open) return null;
-      return h('div', { className: 'drw-full-shelf' }, h(WorkbenchTab, {
-        full: true,
-        mode: state.mode,
-        onClose: () => fullShelf.hide(),
-        onBookOpen: (bookId, highlightId) => { openBookInReaderLane(bookId, highlightId); },
-      }));
+      return h('div', { className: 'drw-full-shelf' }, [
+        h('style', { key: 'css' }, CSS),
+        h(WorkbenchTab, {
+          key: 'tab',
+          full: true,
+          mode: state.mode,
+          onClose: () => fullShelf.hide(),
+          onBookOpen: (bookId, highlightId) => { fullShelf.returnBookId = null; openBookInReaderLane(bookId, highlightId); },
+        }),
+      ]);
     }
 
     /** The bookshelf is not a chat: its key opens the full-workspace room. */

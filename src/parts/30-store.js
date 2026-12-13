@@ -440,6 +440,7 @@
     }
     function chapterLabel(highlight) {
       if (highlight.kind === 'pdf' || highlight.kind === 'sheet') return tr('notes.page', { n: highlight.chapterIndex + 1 });
+      if (highlight.chapterTitle && String(highlight.chapterTitle).trim()) return String(highlight.chapterTitle).trim();
       return tr('notes.chapter', { n: highlight.chapterIndex + 1 });
     }
     function whereOfBook(book) {

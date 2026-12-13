@@ -788,9 +788,9 @@ window.__ModuleLoader__.load({
 /* ---- 20-css.js ---- */
     const CSS = `
 .drw-root{box-sizing:border-box;display:flex;flex-direction:column;height:100%;min-height:0;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px;line-height:1.5}
-.drw-top{flex:none;display:flex;align-items:center;gap:4px;padding:8px 10px 0;border-bottom:.5px solid var(--dsw-alias-border-l1);flex-wrap:wrap}
+.drw-top{flex:none;display:flex;align-items:center;gap:3px;padding:8px 10px 0;border-bottom:.5px solid var(--dsw-alias-border-l1);flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
 .drw-top-tabs{flex:1 0 auto;display:flex;gap:2px;min-width:max-content}
-.drw-top-tab{position:relative;border:none;background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;font-weight:500;padding:6px 10px 8px;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap}
+.drw-top-tab{position:relative;border:none;background:none;color:var(--dsw-alias-label-secondary);font:inherit;font-size:12.5px;font-weight:500;padding:6px 8px 8px;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap}
 .drw-top-tab:hover{color:var(--dsw-alias-label-primary)}
 .drw-top-tab[aria-selected=true]{color:var(--dsw-alias-label-primary)}
 .drw-top-tab[aria-selected=true]::after{content:"";position:absolute;left:8px;right:8px;bottom:-1px;height:2px;border-radius:2px;background:var(--dsw-alias-brand-primary)}
@@ -930,8 +930,10 @@ window.__ModuleLoader__.load({
 .drw-hl-flash{outline:2px solid var(--dsw-alias-brand-primary);outline-offset:1px}
 .drw-paged{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:auto;background:color-mix(in srgb,var(--dsw-alias-label-primary) 5%,var(--dsw-alias-bg-base));padding:8px}
 .drw-pager{flex:none;display:flex;align-items:center;justify-content:center;gap:8px;height:34px;border-top:.5px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-base) 78%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--dsw-alias-label-secondary);font-size:11.5px;font-variant-numeric:tabular-nums}
-.drw-epub-body{flex:1;min-height:0;position:relative;background:transparent}
+.drw-epub-body{flex:1;min-height:0;position:relative;display:flex;flex-direction:column;overflow:hidden;background:transparent}
+.drw-epub-stage-wrap{position:relative;flex:1 1 0;min-height:0}
 .drw-epub-host{position:absolute;inset:0;overflow:hidden}
+.drw-epub-stage-wrap[data-epub-mode=paged] .drw-epub-host{inset:16px 8px 10px 8px}
 .drw-epub-note-layer{position:absolute;inset:0;z-index:8;pointer-events:none}
 .drw-epub-note-marker{position:absolute;transform:translateY(-50%);pointer-events:auto;border:1px solid color-mix(in srgb,var(--dsw-alias-brand-primary) 35%,transparent);border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-bg-base) 92%,transparent);color:var(--dsw-alias-brand-primary);font:inherit;font-size:9px;font-weight:700;letter-spacing:.04em;line-height:1;height:17px;padding:0 5px;cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.14);white-space:nowrap}
 .drw-epub-note-marker:hover,.drw-epub-note-marker.is-open{background:var(--dsw-alias-brand-primary);color:#fff;border-color:transparent}
@@ -952,6 +954,7 @@ html[data-drw-immersive] .drw-viewer[data-drw-note-panel=open] .drw-epub-host{ri
 [data-drw-skin="warm"] .drw-toc,[data-drw-skin="warm"] .drw-rail{background:#f7f1e3;color:#2c251d}
 .drw-toc-item{display:block;width:100%;box-sizing:border-box;text-align:left;border:none;background:none;color:inherit;font:inherit;font-size:12px;padding:6px 8px;border-radius:6px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;transition:background .14s ease,padding-left .14s ease}
 .drw-toc-item:hover{background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);padding-left:11px}
+.drw-toc-item.is-active{background:color-mix(in srgb,var(--dsw-alias-brand-primary) 15%,transparent);color:var(--dsw-alias-brand-primary);font-weight:600}
 .drw-center{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px;text-align:center;color:var(--dsw-alias-label-secondary)}
 .drw-spinner{display:inline-flex;align-items:center;gap:7px}
 .drw-spinner::before{content:"";width:13px;height:13px;border-radius:50%;border:2px solid color-mix(in srgb,var(--dsw-alias-label-primary) 22%,transparent);border-top-color:var(--dsw-alias-brand-primary);animation:drw-spin .8s linear infinite}
@@ -1087,7 +1090,7 @@ html[data-drw-immersive] .drw-rail{display:none!important}
 
 /* Reader skins: local alias tokens only, so every existing control follows. */
 [data-rightbar-col]:has([data-drw-skin=paper]),[data-drw-skin=paper]{--dsw-alias-bg-base:#faf6ee;--dsw-alias-bg-layer-1:#fffdf8;--dsw-alias-bg-layer-2:#f4ede0;--dsw-alias-bg-overlay:#fffdf8;--dsw-alias-label-primary:#2f2a22;--dsw-alias-label-secondary:#7b6f5e;--dsw-alias-border-l1:#ece3d4;--dsw-alias-border-l2:#d9cbb6;--dsw-alias-brand-primary:#b45309;--dsw-alias-state-error-primary:#b91c1c;--dsw-alias-state-success-primary:#047857;--dsw-alias-state-warn-primary:#b45309;color-scheme:light}
-[data-rightbar-col]:has([data-drw-skin=sepia]),[data-drw-skin=sepia]{--dsw-alias-bg-base:#f3e8d3;--dsw-alias-bg-layer-1:#fbf4e4;--dsw-alias-bg-layer-2:#ecdfc6;--dsw-alias-bg-overlay:#fbf4e4;--dsw-alias-label-primary:#3a2f22;--dsw-alias-label-secondary:#7a6a55;--dsw-alias-border-l1:#e3d4bb;--dsw-alias-border-l2:#cdb996;--dsw-alias-brand-primary:#92400e;--dsw-alias-state-error-primary:#9f1239;--dsw-alias-state-success-primary:#3f6212;--dsw-alias-state-warn-primary:#92400e;color-scheme:light}
+[data-rightbar-col]:has([data-drw-skin=sepia]),[data-drw-skin=sepia]{--dsw-alias-bg-base:#f3e8d3;--dsw-alias-bg-layer-1:#fbf4e4;--dsw-alias-bg-layer-2:#ecdfc6;--dsw-alias-bg-overlay:#fbf4e4;--dsw-alias-label-primary:#3a2f22;--dsw-alias-label-secondary:#5c4d3c;--dsw-alias-border-l1:#e3d4bb;--dsw-alias-border-l2:#cdb996;--dsw-alias-brand-primary:#92400e;--dsw-alias-state-error-primary:#9f1239;--dsw-alias-state-success-primary:#3f6212;--dsw-alias-state-warn-primary:#92400e;color-scheme:light}
 [data-rightbar-col]:has([data-drw-skin=ink]),[data-drw-skin=ink]{--dsw-alias-bg-base:#141416;--dsw-alias-bg-layer-1:#1d1d21;--dsw-alias-bg-layer-2:#26262b;--dsw-alias-bg-overlay:#26262b;--dsw-alias-label-primary:#ece7df;--dsw-alias-label-secondary:#a49b8e;--dsw-alias-border-l1:#2f2f35;--dsw-alias-border-l2:#414148;--dsw-alias-brand-primary:#f59e0b;--dsw-alias-state-error-primary:#fb7185;--dsw-alias-state-success-primary:#34d399;--dsw-alias-state-warn-primary:#fbbf24;color-scheme:dark}
 .drw-skin-wrap{position:relative;flex:none}
 .drw-skin-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:30;min-width:150px;display:flex;flex-direction:column;gap:2px;padding:5px;border:.5px solid var(--dsw-alias-border-l2);border-radius:11px;background:color-mix(in srgb,var(--dsw-alias-bg-overlay) 90%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);box-shadow:0 10px 28px rgba(0,0,0,.22);animation:drw-pop-in .15s cubic-bezier(.22,1,.36,1)}
@@ -1366,11 +1369,11 @@ body[data-ds-dark-theme] .drw-shelf-primary,[data-drw-skin=ink] .drw-shelf-prima
 @container (max-width:560px){.drw-shelf-hero{grid-template-columns:112px minmax(0,1fr);gap:15px}.drw-shelf-cover-wrap{width:108px;height:154px}.drw-shelf-cover-title{font-size:20px;margin-top:20px}.drw-shelf-title{font-size:26px}.drw-shelf-list{grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:18px 14px}.drw-shelf-note-card{transform:none}.drw-full-shelf .drw-shelf-hero{grid-template-columns:112px minmax(0,1fr)}.drw-full-shelf .drw-shelf-cover-wrap{width:108px;height:154px}.drw-full-shelf .drw-shelf-title{font-size:30px}}
 
 /* Full-workspace shelf: clean Apple Books / Readest two-column reading room. */
-.drw-full-shelf{position:fixed;inset:0;z-index:2000;overflow:hidden;background:color-mix(in srgb,var(--dsw-alias-bg-base) 88%,#0e1015);backdrop-filter:blur(24px) saturate(1.3);-webkit-backdrop-filter:blur(24px) saturate(1.3)}
+.drw-full-shelf{position:fixed;inset:0;z-index:2000;overflow:hidden;background:var(--dsw-alias-bg-base,#0e1015);opacity:1}
 body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw-full-shelf) aside:not(:has(.drw-full-shelf)):not(.drw-shelf-rail),body:has(.drw-full-shelf) main:not(:has(.drw-full-shelf)),body:has(.drw-full-shelf) [data-drw-reader]{opacity:0!important;pointer-events:none!important}
 .drw-full-shelf .drw-root{height:100vh;min-height:100vh}
 .drw-shelf-shell{display:grid;grid-template-columns:210px minmax(0,1fr);height:100vh;min-height:0}
-.drw-shelf-rail{display:flex;flex-direction:column;min-height:0;padding:52px 14px 20px;background:color-mix(in srgb,var(--dsw-alias-bg-layer-1) 86%,transparent);border-right:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);box-sizing:border-box}
+.drw-shelf-rail{display:flex;flex-direction:column;min-height:0;padding:52px 14px 20px;background:var(--dsw-alias-bg-layer-1,#14171f);border-right:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 9%,transparent);box-sizing:border-box}
 .drw-shelf-brand{padding:0 12px 22px;font:22px/1.2 var(--drw-serif);font-weight:600;letter-spacing:.03em;color:var(--dsw-alias-label-primary)}
 .drw-shelf-nav{display:flex;flex-direction:column;gap:4px}
 .drw-shelf-nav button{display:flex;align-items:center;gap:10px;height:38px;padding:0 12px;border:none;border-radius:10px;background:none;color:var(--dsw-alias-label-secondary);font:13.5px var(--drw-ui);text-align:left;cursor:pointer;transition:background .14s ease,color .14s ease}
@@ -1398,8 +1401,8 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 /* Motion & tactile polish (Foliate / Readest / Obsidian inspired) */
 @keyframes drw-slide-right{from{opacity:0;transform:translateX(14px)}to{opacity:1;transform:none}}
 @keyframes drw-pop-in{from{opacity:0;transform:translateY(6px) scale(.96)}to{opacity:1;transform:none}}
-@keyframes drw-fade-up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-.drw-full-shelf{animation:drw-fade-up .22s cubic-bezier(.22,1,.36,1)}
+@keyframes drw-fade-up{from{transform:translateY(8px)}to{transform:none}}
+.drw-full-shelf{animation:drw-fade-up .18s cubic-bezier(.22,1,.36,1)}
 .drw-shelf-cover-wrap{transition:transform .24s cubic-bezier(.22,1,.36,1)}
 .drw-shelf-cover-wrap:hover{transform:translateY(-4px)}
 .drw-shelf-note-card{transition:border-color .2s ease,transform .2s cubic-bezier(.22,1,.36,1)}
@@ -1483,7 +1486,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-theme-card{display:flex;flex-direction:column;gap:8px;padding:13px 14px;border-radius:12px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 4%,transparent);border:1px solid color-mix(in srgb,var(--dsw-alias-label-primary) 10%,transparent)}
 .drw-theme-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .drw-theme-title{font-size:14px;font-weight:700;color:var(--dsw-alias-label-primary)}
-.drw-theme-count{font-size:11px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);padding:2px 7px;border-radius:999px}
+.drw-theme-count{flex:none;white-space:nowrap;font-size:11px;color:var(--dsw-alias-label-secondary);background:color-mix(in srgb,var(--dsw-alias-label-primary) 7%,transparent);padding:2px 8px;border-radius:999px}
 .drw-theme-summary{margin:0;font-size:12px;line-height:1.55;color:var(--dsw-alias-label-primary)}
 .drw-theme-evo{margin:0;font-size:11.5px;line-height:1.5;color:var(--dsw-alias-brand-primary);background:color-mix(in srgb,var(--dsw-alias-brand-primary) 8%,transparent);padding:6px 8px;border-radius:8px}
 .drw-theme-items{display:flex;flex-direction:column;gap:6px;margin-top:2px}
@@ -2004,6 +2007,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
     }
     function chapterLabel(highlight) {
       if (highlight.kind === 'pdf' || highlight.kind === 'sheet') return tr('notes.page', { n: highlight.chapterIndex + 1 });
+      if (highlight.chapterTitle && String(highlight.chapterTitle).trim()) return String(highlight.chapterTitle).trim();
       return tr('notes.chapter', { n: highlight.chapterIndex + 1 });
     }
     function whereOfBook(book) {
@@ -2134,8 +2138,26 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       ...createEmitter(),
       open: false,
       mode: 'library',
-      show(mode = 'library') { this.mode = mode; this.open = true; this.emit(); },
-      hide() { this.open = false; this.emit(); },
+      returnBookId: null,
+      show(mode = 'library', returnBookId) {
+        if (returnBookId !== undefined) this.returnBookId = returnBookId || null;
+        else if (!this.open) {
+          const cur = activeBook();
+          this.returnBookId = cur ? cur.id : null;
+        }
+        this.mode = mode;
+        this.open = true;
+        this.emit();
+      },
+      hide() {
+        const backBookId = this.returnBookId;
+        this.open = false;
+        this.returnBookId = null;
+        this.emit();
+        if (backBookId && !activeBook()) {
+          openBookInReaderLane(backBookId);
+        }
+      },
     };
     let skipAutoOpen = false;
     /** A book picked in the full shelf goes to the reading lane, not the current chat. */
@@ -4677,13 +4699,21 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
     }
 
     function TocList(props) {
-      return props.items.map((item, index) => h(React.Fragment, { key: index }, [
-        h('button', {
-          key: 'b', type: 'button', className: 'drw-toc-item', title: (item.label || '').trim(),
-          style: { paddingLeft: 8 + props.depth * 13 }, onClick: () => props.onPick(item),
-        }, (item.label || tr('chapter.untitled')).trim()),
-        item.subitems && item.subitems.length > 0 && h(TocList, { key: 's', items: item.subitems, depth: props.depth + 1, onPick: props.onPick }),
-      ]));
+      const activeTitle = String(props.activeTitle || '').trim();
+      return props.items.map((item, index) => {
+        const label = (item.label || tr('chapter.untitled')).trim();
+        const isCurrent = Boolean(activeTitle && label && label === activeTitle);
+        return h(React.Fragment, { key: index }, [
+          h('button', {
+            key: 'b', type: 'button',
+            className: 'drw-toc-item' + (isCurrent ? ' is-active' : ''),
+            'aria-current': isCurrent ? 'true' : undefined,
+            title: (item.label || '').trim(),
+            style: { paddingLeft: 8 + props.depth * 13 }, onClick: () => props.onPick(item),
+          }, label),
+          item.subitems && item.subitems.length > 0 && h(TocList, { key: 's', items: item.subitems, depth: props.depth + 1, activeTitle, onPick: props.onPick }),
+        ]);
+      });
     }
 
     function flattenToc(items, depth, out) {
@@ -4856,9 +4886,12 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         };
         applyRef.current = apply;
         const palette = skinPalette(skin);
+        const bodyStyle = mode === 'paged'
+          ? { background: palette.bg, color: palette.text, 'font-family': fontFamilyCss(fontFamily), 'line-height': '1.8', 'letter-spacing': '0.01em', 'overflow-wrap': 'break-word', 'box-sizing': 'border-box', padding: '4px 18px !important' }
+          : { background: palette.bg, color: palette.text, 'font-family': fontFamilyCss(fontFamily), 'line-height': '1.85', 'letter-spacing': '0.01em', 'overflow-wrap': 'break-word', 'max-width': '42em', margin: '0 auto !important', padding: '28px 40px !important' };
         rendition.themes.default({
           html: { background: palette.bg },
-          body: { background: palette.bg, color: palette.text, 'font-family': fontFamilyCss(fontFamily), 'line-height': '1.85', 'letter-spacing': '0.01em', 'overflow-wrap': 'break-word', 'max-width': '42em', margin: '0 auto !important', padding: '28px 40px !important' },
+          body: bodyStyle,
           p: { 'line-height': '1.85', 'margin-bottom': '0.9em' },
           'h1,h2,h3': { 'line-height': '1.35', 'margin-top': '1.4em', 'margin-bottom': '0.6em' },
           img: { 'max-width': '100% !important', height: 'auto !important', 'border-radius': '6px' },
@@ -5349,7 +5382,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         ] : null,
       }, [
         reading
-          ? h('div', { key: 'stage', style: { display: 'contents' } }, [
+          ? h('div', { key: 'stage', className: 'drw-epub-stage-wrap', 'data-epub-mode': mode }, [
             stage,
             !layoutReady && h('div', { key: 'load', className: 'drw-center', style: { position: 'absolute', inset: 0, background: 'color-mix(in srgb,var(--dsw-alias-bg-base) 82%,transparent)' } }, tr('viewer.epubLoading')),
           ])
@@ -5369,6 +5402,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
             h(TocList, {
           items: data.toc,
           depth: 0,
+          activeTitle: book.chapterTitle,
           onPick: (item) => {
             setTocOpen(false);
             if (stageApiRef.current) stageApiRef.current.display(item.href);
@@ -5458,7 +5492,8 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         // 1. Add Books & Meaningful Highlights directly from library books
         (Array.isArray(books) ? books : []).forEach((b) => {
           if (!b || !b.id) return;
-          const bookTitle = String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').trim();
+          const bookTitle = (String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').split(/[（(]/)[0].trim())
+            || String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').trim();
           const bookHighlights = Array.isArray(b.highlights) ? b.highlights : [];
           if (bookHighlights.length === 0) return;
           const kept = bookHighlights.filter((h) => {
@@ -5540,7 +5575,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           addNode({
             id: themeNodeId,
             kind: 'theme',
-            label: rawTitle.length > 14 ? rawTitle.slice(0, 14) + '…' : rawTitle,
+            label: rawTitle.length > 11 ? rawTitle.slice(0, 11) + '…' : rawTitle,
             fullTitle: rawTitle,
             r: Math.min(14, 9 + Math.sqrt(Math.max(1, matchedNodes.length)) * 0.9),
             data: th,
@@ -5651,7 +5686,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
               .onEngineStop(() => {
                 if (!stateRef.current.didInitialFit && fgRef.current) {
                   stateRef.current.didInitialFit = true;
-                  try { fgRef.current.zoomToFit(380, 64); } catch {}
+                  try { fgRef.current.zoomToFit(380, 96); } catch {}
                 }
               })
               .onZoom((tr) => { stateRef.current.zoom = tr.k || 1; })
@@ -5854,13 +5889,19 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         fg.graphData(graphData);
         try {
           const charge = fg.d3Force('charge');
-          if (charge && typeof charge.strength === 'function') charge.strength(-220);
+          if (charge && typeof charge.strength === 'function') charge.strength(-300);
           const linkForce = fg.d3Force('link');
           if (linkForce && typeof linkForce.distance === 'function') {
-            linkForce.distance((l) => (l.kind === 'book' ? 75 : l.kind === 'link' ? 85 : 105));
+            linkForce.distance((l) => (l.kind === 'book' ? 88 : l.kind === 'link' ? 105 : 130));
           }
           fg.d3ReheatSimulation();
         } catch {}
+        const fitTimer = setTimeout(() => {
+          if (fgRef.current && !selectedNode) {
+            try { fgRef.current.zoomToFit(360, 96); } catch {}
+          }
+        }, 480);
+        return () => clearTimeout(fitTimer);
       }, [graphData, engineReady]);
 
       // Resize canvas cleanly whenever fullscreen or inspector pane opens/closes
@@ -5871,7 +5912,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           if (rect.width > 40 && rect.height > 40) {
             fgRef.current.width(rect.width).height(rect.height);
             if (!selectedNode) {
-              try { fgRef.current.zoomToFit(320, 64); } catch {}
+              try { fgRef.current.zoomToFit(320, 96); } catch {}
             }
           }
         }, 50);
@@ -5914,7 +5955,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
             }, localOnly ? '全局' : '局部 1-hop'),
             h('button', {
               key: 'fit', type: 'button',
-              onClick: () => fgRef.current && fgRef.current.zoomToFit(380, 64),
+              onClick: () => fgRef.current && fgRef.current.zoomToFit(380, 96),
             }, '适应'),
             h('button', {
               key: 'fs', type: 'button',
@@ -6207,6 +6248,8 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
               try {
                 const link = document.createElement('a');
                 link.href = data.protocolUrl;
+                link.target = '_blank';
+                link.rel = 'noopener';
                 link.style.display = 'none';
                 document.body.appendChild(link);
                 link.click();
@@ -6714,7 +6757,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
                 }, [
                   h('span', { key: 'meta', className: 'drw-theme-item-meta' }, [
                     h('span', { key: 'dot', className: 'drw-dot', 'data-color': it.color || 'amber' }),
-                    h('span', { key: 'bk' }, it.bookTitle || '未命名书目'),
+                    h('span', { key: 'bk' }, displayTitleOf({ title: it.bookTitle || '未命名书目' })),
                     it.chapterTitle && h('span', { key: 'cp' }, `· ${it.chapterTitle}`),
                     h('span', { key: 'rl', className: 'drw-theme-role' }, role),
                   ]),
@@ -6767,8 +6810,21 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
             ]),
             h('div', { key: 'a', className: 'drw-shelf-actions' }, [
               h('button', { key: 'c', type: 'button', className: 'drw-shelf-primary', onClick: () => onOpen(current) }, t('shelf.continue')),
-              h('button', { key: 'n', type: 'button', className: 'drw-shelf-link', onClick: () => (currentNote ? openFromShelf(current.id, currentNote.id) : (setRailSection('marks'), fullShelf.show('marks'))) },
-                highlightTotal > 0 ? '查看 ' + highlightTotal + ' 条标注' : t('shelf.openNotes')),
+              (() => {
+                const currentHighlightTotal = (current.highlights || []).length;
+                const label = currentHighlightTotal > 0
+                  ? '查看本书 ' + currentHighlightTotal + ' 条标注'
+                  : (highlightTotal > 0 ? '查看全部 ' + highlightTotal + ' 条标注' : t('shelf.openNotes'));
+                return h('button', {
+                  key: 'n', type: 'button', className: 'drw-shelf-link',
+                  onClick: () => {
+                    if (currentNote) { openFromShelf(current.id, currentNote.id); return; }
+                    setFilterBook(currentHighlightTotal > 0 ? current.id : 'all');
+                    setRailSection('marks');
+                    fullShelf.show('marks');
+                  },
+                }, label);
+              })(),
               !full && h('button', { key: 'f', type: 'button', className: 'drw-shelf-link', onClick: () => fullShelf.show() }, t('shelf.full')),
             ]),
           ]),
@@ -6802,11 +6858,11 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           }, h(Icon, { key: 'i', name: 'bookOpen', size: 15 }), '全部书籍'),
           h('button', {
             key: 'c', type: 'button', className: railSection === 'marks' ? 'is-active' : '',
-            onClick: () => { setRailSection('marks'); fullShelf.show('marks'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
+            onClick: () => { setFilterBook('all'); setRailSection('marks'); fullShelf.show('marks'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'highlighter', size: 15 }), '划线汇总'),
           h('button', {
             key: 'n', type: 'button', className: railSection === 'note' ? 'is-active' : '',
-            onClick: () => { setRailSection('note'); fullShelf.show('note'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
+            onClick: () => { setFilterBook('all'); setRailSection('note'); fullShelf.show('note'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'note', size: 15 }), '想法批注'),
           h('button', {
             key: 'l', type: 'button', className: railSection === 'links' ? 'is-active' : '',
@@ -6896,11 +6952,11 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
                     sorted.length > 1 && h('div', { key: 'filter', className: 'drw-filter' }, [
                       h('button', { key: 'all', type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === 'all', onClick: () => setFilterBook('all') }, t('library.filterAll')),
                       ...sorted.map((book) => {
-                        const bt = book.title || book.name || '';
+                        const bt = displayTitleOf(book);
                         return h('button', {
                           key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
-                          title: bt, onClick: () => setFilterBook(book.id),
-                        }, bt.length > 12 ? bt.slice(0, 12) + '…' : bt);
+                          title: book.title || book.name || bt, onClick: () => setFilterBook(book.id),
+                        }, bt.length > 14 ? bt.slice(0, 14) + '…' : bt);
                       }),
                     ]),
                     shelfCards.length > 0
@@ -6999,10 +7055,13 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
               ]),
               sorted.length > 1 && h('div', { key: 'filter', className: 'drw-filter' }, [
                 h('button', { key: 'all', type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === 'all', onClick: () => setFilterBook('all') }, t('library.filterAll')),
-                ...sorted.map((book) => h('button', {
-                  key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
-                  title: book.title || book.name, onClick: () => setFilterBook(book.id),
-                }, (book.title || book.name).slice(0, 14))),
+                ...sorted.map((book) => {
+                  const bt = displayTitleOf(book);
+                  return h('button', {
+                    key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
+                    title: book.title || book.name || bt, onClick: () => setFilterBook(book.id),
+                  }, bt.length > 14 ? bt.slice(0, 14) + '…' : bt);
+                }),
               ]),
               shelfCards.length > 0
                 ? h('div', { key: 'cards', id: 'drw-shelf-cards', className: 'drw-shelf-cards' }, shelfCards)
@@ -7109,17 +7168,19 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 
     async function activateLaneAction(lane, workspaceId) {
       if (lane.id === 'marks') {
+        const prev = activeBook();
         if (immersiveActive()) exitImmersive();
         setSoloReader(false);
-        fullShelf.show('marks');
+        fullShelf.show('marks', prev ? prev.id : fullShelf.returnBookId);
         await syncLaneRoles();
         await openLane(lane, workspaceId);
         return;
       }
       if (lane.id === 'note') {
+        const prev = activeBook();
         if (immersiveActive()) exitImmersive();
         setSoloReader(false);
-        fullShelf.show('note');
+        fullShelf.show('note', prev ? prev.id : fullShelf.returnBookId);
         await syncLaneRoles();
         await openLane(lane, workspaceId);
         return;
@@ -7238,12 +7299,16 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         return () => window.removeEventListener('keydown', onKey);
       }, [state.open]);
       if (!state.open) return null;
-      return h('div', { className: 'drw-full-shelf' }, h(WorkbenchTab, {
-        full: true,
-        mode: state.mode,
-        onClose: () => fullShelf.hide(),
-        onBookOpen: (bookId, highlightId) => { openBookInReaderLane(bookId, highlightId); },
-      }));
+      return h('div', { className: 'drw-full-shelf' }, [
+        h('style', { key: 'css' }, CSS),
+        h(WorkbenchTab, {
+          key: 'tab',
+          full: true,
+          mode: state.mode,
+          onClose: () => fullShelf.hide(),
+          onBookOpen: (bookId, highlightId) => { fullShelf.returnBookId = null; openBookInReaderLane(bookId, highlightId); },
+        }),
+      ]);
     }
 
     /** The bookshelf is not a chat: its key opens the full-workspace room. */

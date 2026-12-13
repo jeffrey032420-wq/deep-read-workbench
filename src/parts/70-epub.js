@@ -95,13 +95,21 @@
     }
 
     function TocList(props) {
-      return props.items.map((item, index) => h(React.Fragment, { key: index }, [
-        h('button', {
-          key: 'b', type: 'button', className: 'drw-toc-item', title: (item.label || '').trim(),
-          style: { paddingLeft: 8 + props.depth * 13 }, onClick: () => props.onPick(item),
-        }, (item.label || tr('chapter.untitled')).trim()),
-        item.subitems && item.subitems.length > 0 && h(TocList, { key: 's', items: item.subitems, depth: props.depth + 1, onPick: props.onPick }),
-      ]));
+      const activeTitle = String(props.activeTitle || '').trim();
+      return props.items.map((item, index) => {
+        const label = (item.label || tr('chapter.untitled')).trim();
+        const isCurrent = Boolean(activeTitle && label && label === activeTitle);
+        return h(React.Fragment, { key: index }, [
+          h('button', {
+            key: 'b', type: 'button',
+            className: 'drw-toc-item' + (isCurrent ? ' is-active' : ''),
+            'aria-current': isCurrent ? 'true' : undefined,
+            title: (item.label || '').trim(),
+            style: { paddingLeft: 8 + props.depth * 13 }, onClick: () => props.onPick(item),
+          }, label),
+          item.subitems && item.subitems.length > 0 && h(TocList, { key: 's', items: item.subitems, depth: props.depth + 1, activeTitle, onPick: props.onPick }),
+        ]);
+      });
     }
 
     function flattenToc(items, depth, out) {
@@ -274,9 +282,12 @@
         };
         applyRef.current = apply;
         const palette = skinPalette(skin);
+        const bodyStyle = mode === 'paged'
+          ? { background: palette.bg, color: palette.text, 'font-family': fontFamilyCss(fontFamily), 'line-height': '1.8', 'letter-spacing': '0.01em', 'overflow-wrap': 'break-word', 'box-sizing': 'border-box', padding: '4px 18px !important' }
+          : { background: palette.bg, color: palette.text, 'font-family': fontFamilyCss(fontFamily), 'line-height': '1.85', 'letter-spacing': '0.01em', 'overflow-wrap': 'break-word', 'max-width': '42em', margin: '0 auto !important', padding: '28px 40px !important' };
         rendition.themes.default({
           html: { background: palette.bg },
-          body: { background: palette.bg, color: palette.text, 'font-family': fontFamilyCss(fontFamily), 'line-height': '1.85', 'letter-spacing': '0.01em', 'overflow-wrap': 'break-word', 'max-width': '42em', margin: '0 auto !important', padding: '28px 40px !important' },
+          body: bodyStyle,
           p: { 'line-height': '1.85', 'margin-bottom': '0.9em' },
           'h1,h2,h3': { 'line-height': '1.35', 'margin-top': '1.4em', 'margin-bottom': '0.6em' },
           img: { 'max-width': '100% !important', height: 'auto !important', 'border-radius': '6px' },
@@ -767,7 +778,7 @@
         ] : null,
       }, [
         reading
-          ? h('div', { key: 'stage', style: { display: 'contents' } }, [
+          ? h('div', { key: 'stage', className: 'drw-epub-stage-wrap', 'data-epub-mode': mode }, [
             stage,
             !layoutReady && h('div', { key: 'load', className: 'drw-center', style: { position: 'absolute', inset: 0, background: 'color-mix(in srgb,var(--dsw-alias-bg-base) 82%,transparent)' } }, tr('viewer.epubLoading')),
           ])
@@ -787,6 +798,7 @@
             h(TocList, {
           items: data.toc,
           depth: 0,
+          activeTitle: book.chapterTitle,
           onPick: (item) => {
             setTocOpen(false);
             if (stageApiRef.current) stageApiRef.current.display(item.href);

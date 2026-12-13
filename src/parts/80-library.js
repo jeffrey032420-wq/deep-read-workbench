@@ -208,6 +208,8 @@
               try {
                 const link = document.createElement('a');
                 link.href = data.protocolUrl;
+                link.target = '_blank';
+                link.rel = 'noopener';
                 link.style.display = 'none';
                 document.body.appendChild(link);
                 link.click();
@@ -715,7 +717,7 @@
                 }, [
                   h('span', { key: 'meta', className: 'drw-theme-item-meta' }, [
                     h('span', { key: 'dot', className: 'drw-dot', 'data-color': it.color || 'amber' }),
-                    h('span', { key: 'bk' }, it.bookTitle || '未命名书目'),
+                    h('span', { key: 'bk' }, displayTitleOf({ title: it.bookTitle || '未命名书目' })),
                     it.chapterTitle && h('span', { key: 'cp' }, `· ${it.chapterTitle}`),
                     h('span', { key: 'rl', className: 'drw-theme-role' }, role),
                   ]),
@@ -768,8 +770,21 @@
             ]),
             h('div', { key: 'a', className: 'drw-shelf-actions' }, [
               h('button', { key: 'c', type: 'button', className: 'drw-shelf-primary', onClick: () => onOpen(current) }, t('shelf.continue')),
-              h('button', { key: 'n', type: 'button', className: 'drw-shelf-link', onClick: () => (currentNote ? openFromShelf(current.id, currentNote.id) : (setRailSection('marks'), fullShelf.show('marks'))) },
-                highlightTotal > 0 ? '查看 ' + highlightTotal + ' 条标注' : t('shelf.openNotes')),
+              (() => {
+                const currentHighlightTotal = (current.highlights || []).length;
+                const label = currentHighlightTotal > 0
+                  ? '查看本书 ' + currentHighlightTotal + ' 条标注'
+                  : (highlightTotal > 0 ? '查看全部 ' + highlightTotal + ' 条标注' : t('shelf.openNotes'));
+                return h('button', {
+                  key: 'n', type: 'button', className: 'drw-shelf-link',
+                  onClick: () => {
+                    if (currentNote) { openFromShelf(current.id, currentNote.id); return; }
+                    setFilterBook(currentHighlightTotal > 0 ? current.id : 'all');
+                    setRailSection('marks');
+                    fullShelf.show('marks');
+                  },
+                }, label);
+              })(),
               !full && h('button', { key: 'f', type: 'button', className: 'drw-shelf-link', onClick: () => fullShelf.show() }, t('shelf.full')),
             ]),
           ]),
@@ -803,11 +818,11 @@
           }, h(Icon, { key: 'i', name: 'bookOpen', size: 15 }), '全部书籍'),
           h('button', {
             key: 'c', type: 'button', className: railSection === 'marks' ? 'is-active' : '',
-            onClick: () => { setRailSection('marks'); fullShelf.show('marks'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
+            onClick: () => { setFilterBook('all'); setRailSection('marks'); fullShelf.show('marks'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'highlighter', size: 15 }), '划线汇总'),
           h('button', {
             key: 'n', type: 'button', className: railSection === 'note' ? 'is-active' : '',
-            onClick: () => { setRailSection('note'); fullShelf.show('note'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
+            onClick: () => { setFilterBook('all'); setRailSection('note'); fullShelf.show('note'); setTimeout(() => scrollShelf('drw-shelf-top'), 20); },
           }, h(Icon, { key: 'i', name: 'note', size: 15 }), '想法批注'),
           h('button', {
             key: 'l', type: 'button', className: railSection === 'links' ? 'is-active' : '',
@@ -897,11 +912,11 @@
                     sorted.length > 1 && h('div', { key: 'filter', className: 'drw-filter' }, [
                       h('button', { key: 'all', type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === 'all', onClick: () => setFilterBook('all') }, t('library.filterAll')),
                       ...sorted.map((book) => {
-                        const bt = book.title || book.name || '';
+                        const bt = displayTitleOf(book);
                         return h('button', {
                           key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
-                          title: bt, onClick: () => setFilterBook(book.id),
-                        }, bt.length > 12 ? bt.slice(0, 12) + '…' : bt);
+                          title: book.title || book.name || bt, onClick: () => setFilterBook(book.id),
+                        }, bt.length > 14 ? bt.slice(0, 14) + '…' : bt);
                       }),
                     ]),
                     shelfCards.length > 0
@@ -1000,10 +1015,13 @@
               ]),
               sorted.length > 1 && h('div', { key: 'filter', className: 'drw-filter' }, [
                 h('button', { key: 'all', type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === 'all', onClick: () => setFilterBook('all') }, t('library.filterAll')),
-                ...sorted.map((book) => h('button', {
-                  key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
-                  title: book.title || book.name, onClick: () => setFilterBook(book.id),
-                }, (book.title || book.name).slice(0, 14))),
+                ...sorted.map((book) => {
+                  const bt = displayTitleOf(book);
+                  return h('button', {
+                    key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
+                    title: book.title || book.name || bt, onClick: () => setFilterBook(book.id),
+                  }, bt.length > 14 ? bt.slice(0, 14) + '…' : bt);
+                }),
               ]),
               shelfCards.length > 0
                 ? h('div', { key: 'cards', id: 'drw-shelf-cards', className: 'drw-shelf-cards' }, shelfCards)

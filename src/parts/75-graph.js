@@ -74,7 +74,8 @@
         // 1. Add Books & Meaningful Highlights directly from library books
         (Array.isArray(books) ? books : []).forEach((b) => {
           if (!b || !b.id) return;
-          const bookTitle = String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').trim();
+          const bookTitle = (String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').split(/[（(]/)[0].trim())
+            || String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').trim();
           const bookHighlights = Array.isArray(b.highlights) ? b.highlights : [];
           if (bookHighlights.length === 0) return;
           const kept = bookHighlights.filter((h) => {
@@ -156,7 +157,7 @@
           addNode({
             id: themeNodeId,
             kind: 'theme',
-            label: rawTitle.length > 14 ? rawTitle.slice(0, 14) + '…' : rawTitle,
+            label: rawTitle.length > 11 ? rawTitle.slice(0, 11) + '…' : rawTitle,
             fullTitle: rawTitle,
             r: Math.min(14, 9 + Math.sqrt(Math.max(1, matchedNodes.length)) * 0.9),
             data: th,
@@ -267,7 +268,7 @@
               .onEngineStop(() => {
                 if (!stateRef.current.didInitialFit && fgRef.current) {
                   stateRef.current.didInitialFit = true;
-                  try { fgRef.current.zoomToFit(380, 64); } catch {}
+                  try { fgRef.current.zoomToFit(380, 96); } catch {}
                 }
               })
               .onZoom((tr) => { stateRef.current.zoom = tr.k || 1; })
@@ -470,13 +471,19 @@
         fg.graphData(graphData);
         try {
           const charge = fg.d3Force('charge');
-          if (charge && typeof charge.strength === 'function') charge.strength(-220);
+          if (charge && typeof charge.strength === 'function') charge.strength(-300);
           const linkForce = fg.d3Force('link');
           if (linkForce && typeof linkForce.distance === 'function') {
-            linkForce.distance((l) => (l.kind === 'book' ? 75 : l.kind === 'link' ? 85 : 105));
+            linkForce.distance((l) => (l.kind === 'book' ? 88 : l.kind === 'link' ? 105 : 130));
           }
           fg.d3ReheatSimulation();
         } catch {}
+        const fitTimer = setTimeout(() => {
+          if (fgRef.current && !selectedNode) {
+            try { fgRef.current.zoomToFit(360, 96); } catch {}
+          }
+        }, 480);
+        return () => clearTimeout(fitTimer);
       }, [graphData, engineReady]);
 
       // Resize canvas cleanly whenever fullscreen or inspector pane opens/closes
@@ -487,7 +494,7 @@
           if (rect.width > 40 && rect.height > 40) {
             fgRef.current.width(rect.width).height(rect.height);
             if (!selectedNode) {
-              try { fgRef.current.zoomToFit(320, 64); } catch {}
+              try { fgRef.current.zoomToFit(320, 96); } catch {}
             }
           }
         }, 50);
@@ -530,7 +537,7 @@
             }, localOnly ? '全局' : '局部 1-hop'),
             h('button', {
               key: 'fit', type: 'button',
-              onClick: () => fgRef.current && fgRef.current.zoomToFit(380, 64),
+              onClick: () => fgRef.current && fgRef.current.zoomToFit(380, 96),
             }, '适应'),
             h('button', {
               key: 'fs', type: 'button',
