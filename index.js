@@ -1227,7 +1227,7 @@ export function apply(ctx) {
       `} else {`,
       `  Get-Process | Where-Object { $_.ProcessName -match 'z-?lib' } | Stop-Process -Force -ErrorAction SilentlyContinue`,
       `  Start-Sleep -Milliseconds 300`,
-      `  Start-Process -FilePath '${exeEsc}' -WorkingDirectory '${dirEsc}' -WindowStyle Normal`,
+      `  (New-Object -ComObject Shell.Application).ShellExecute('${exeEsc}', '', '${dirEsc}', 'open', 1)`,
       `}`,
     ].join('\n')
     const encoded = Buffer.from(psScript, 'utf16le').toString('base64')
