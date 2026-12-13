@@ -18,6 +18,27 @@
       ctx.closePath();
     }
 
+    function dayKeyOf(ts) {
+      const n = Number(ts);
+      if (!Number.isFinite(n) || n <= 0) return '';
+      const d = new Date(n);
+      if (Number.isNaN(d.getTime())) return '';
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function shortDateOf(ts) {
+      const k = typeof ts === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(ts) ? ts : dayKeyOf(ts);
+      return k ? k.slice(5).replace('-', '/') : '';
+    }
+
+    function cleanBookShortTitle(raw) {
+      const base = String(raw || '未命名').replace(/\.[^.]+$/, '').trim();
+      return base.split(/[（(]/)[0].trim() || base;
+    }
+
     function ThemeGraph(props) {
       const { themes = [], books = [], resolvedLinks = [], onOpenHighlight } = props;
       const hostRef = useRef(null);
@@ -33,6 +54,37 @@
       const [hoveredNode, setHoveredNode] = useState(null);
       const [loadErr, setLoadErr] = useState('');
       const [engineReady, setEngineReady] = useState(false);
+      const [timeIdx, setTimeIdx] = useState(-1); // -1 = all dates (latest)
+      const [playing, setPlaying] = useState(false);
+
+      // Collect sorted unique dates across all highlights for time-scrubber playback
+      const timeSteps = useMemo(() => {
+        const set = new Set();
+        (Array.isArray(books) ? books : []).forEach((b) => {
+          (Array.isArray(b && b.highlights) ? b.highlights : []).forEach((h) => {
+            const k = dayKeyOf(h && h.createdAt);
+            if (k) set.add(k);
+          });
+        });
+        return [...set].sort();
+      }, [books]);
+
+      const activeCutoff = (timeIdx >= 0 && timeIdx < timeSteps.length) ? timeSteps[timeIdx] : '';
+
+      useEffect(() => {
+        if (!playing || timeSteps.length <= 1) return undefined;
+        const timer = setInterval(() => {
+          setTimeIdx((prev) => {
+            const next = prev < 0 ? 0 : prev + 1;
+            if (next >= timeSteps.length - 1) {
+              setPlaying(false);
+              return timeSteps.length - 1;
+            }
+            return next;
+          });
+        }, 1500);
+        return () => clearInterval(timer);
+      }, [playing, timeSteps.length]);
 
       // Build clean, high-signal graph: Books + Meaningful Highlights (notes/doubts/links) + real AI Themes
       const fullTopology = useMemo(() => {
@@ -74,9 +126,14 @@
         // 1. Add Books & Meaningful Highlights directly from library books
         (Array.isArray(books) ? books : []).forEach((b) => {
           if (!b || !b.id) return;
-          const bookTitle = (String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').split(/[（(]/)[0].trim())
-            || String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').trim();
-          const bookHighlights = Array.isArray(b.highlights) ? b.highlights : [];
+          const bookTitle = cleanBookShortTitle(b.title || b.name);
+          const rawHighlights = Array.isArray(b.highlights) ? b.highlights : [];
+          const bookHighlights = activeCutoff
+            ? rawHighlights.filter((h) => {
+              const dk = dayKeyOf(h && h.createdAt);
+              return !dk || dk <= activeCutoff;
+            })
+            : rawHighlights;
           if (bookHighlights.length === 0) return;
           const kept = bookHighlights.filter((h) => {
             if (!h || !h.id) return false;
@@ -90,6 +147,7 @@
 
           const bookNodeId = 'book:' + b.id;
           const shortTitle = bookTitle.length > 12 ? bookTitle.slice(0, 12) + '…' : bookTitle;
+          const bookIsNew = Boolean(activeCutoff && bookHighlights.every((h) => dayKeyOf(h && h.createdAt) === activeCutoff));
           addNode({
             id: bookNodeId,
             kind: 'book',
@@ -97,6 +155,7 @@
             fullTitle: bookTitle,
             r: Math.min(13, 8 + Math.sqrt(Math.max(1, kept.length || bookHighlights.length)) * 0.8),
             bookId: b.id,
+            isNewOnDay: bookIsNew,
             items: [],
           });
           const bookNode = nodeMap.get(bookNodeId);
@@ -106,6 +165,7 @@
             const hlNodeId = 'hl:' + hlKey;
             const hasNote = Boolean(h.note && String(h.note).trim());
             const answer = answerMap.get(hlKey) || '';
+            const dayKey = dayKeyOf(h.createdAt);
             const itemData = {
               bookId: b.id,
               bookTitle,
@@ -115,6 +175,8 @@
               note: h.note || '',
               answer,
               chapterTitle: h.chapterTitle || '',
+              createdAt: h.createdAt || 0,
+              dayKey,
             };
             bookNode.items.push(itemData);
 
@@ -126,6 +188,7 @@
               color: GRAPH_COLORS[h.color] || GRAPH_COLORS.amber,
               hasNote,
               hasAi: Boolean(answer),
+              isNewOnDay: Boolean(activeCutoff && dayKey === activeCutoff),
               data: itemData,
             });
 
@@ -154,6 +217,10 @@
           if (matchedNodes.length === 0 && matchedBookIds.size === 0) return;
           const themeNodeId = 'theme:' + (th.id || th.title);
           const rawTitle = th.title || '观点';
+          const visibleThemeItems = activeCutoff
+            ? (th.items || []).filter((it) => { const dk = dayKeyOf(it && it.createdAt); return !dk || dk <= activeCutoff; })
+            : (th.items || []);
+          const themeIsNew = Boolean(activeCutoff && visibleThemeItems.length > 0 && visibleThemeItems.every((it) => dayKeyOf(it && it.createdAt) === activeCutoff));
           addNode({
             id: themeNodeId,
             kind: 'theme',
@@ -161,7 +228,8 @@
             fullTitle: rawTitle,
             r: Math.min(14, 9 + Math.sqrt(Math.max(1, matchedNodes.length)) * 0.9),
             data: th,
-            count: (th.items || []).length,
+            isNewOnDay: themeIsNew,
+            count: visibleThemeItems.length || (th.items || []).length,
           });
           matchedNodes.forEach((hn) => {
             links.push({
@@ -200,7 +268,7 @@
         });
 
         return { nodes, links, nodeMap, neighborMap };
-      }, [themes, books, resolvedLinks, showPlain, doubtsOnly]);
+      }, [themes, books, resolvedLinks, showPlain, doubtsOnly, activeCutoff]);
 
       // Apply local 1-hop subgraph filter when enabled
       const graphData = useMemo(() => {
@@ -377,6 +445,15 @@
 
                 // Clean Obsidian-style circle nodes
                 const r = node.r || 5;
+                if (node.isNewOnDay) {
+                  ctx.beginPath();
+                  ctx.arc(node.x, node.y, r + 5.5, 0, Math.PI * 2);
+                  ctx.fillStyle = 'rgba(251, 191, 36, 0.22)';
+                  ctx.fill();
+                  ctx.lineWidth = 1.4 / Math.sqrt(globalScale);
+                  ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+                  ctx.stroke();
+                }
                 if (node.kind === 'book' || node.kind === 'theme') {
                   ctx.beginPath();
                   ctx.arc(node.x, node.y, r + 3, 0, Math.PI * 2);
@@ -573,7 +650,7 @@
             ]),
             selectedNode.kind === 'highlight' && h(React.Fragment, { key: 'hl' }, [
               h('strong', { key: 'bk', className: 'drw-graph-insp-title' }, selectedNode.data.bookTitle || '未命名'),
-              selectedNode.data.chapterTitle && h('span', { key: 'cp', className: 'drw-graph-insp-sub' }, selectedNode.data.chapterTitle),
+              (selectedNode.data.chapterTitle || selectedNode.data.dayKey) && h('span', { key: 'cp', className: 'drw-graph-insp-sub' }, [selectedNode.data.chapterTitle, selectedNode.data.dayKey].filter(Boolean).join(' · ')),
               h('blockquote', { key: 'qt', className: 'drw-graph-insp-quote' }, selectedNode.data.text || '（无摘录正文）'),
               selectedNode.data.note && h('div', { key: 'nt', className: 'drw-graph-insp-block' }, [
                 h('strong', { key: 'l' }, '我的笔记'),
@@ -592,13 +669,14 @@
               h('strong', { key: 'tt', className: 'drw-graph-insp-title' }, selectedNode.data.title),
               selectedNode.data.summary && h('p', { key: 'sm', className: 'drw-graph-insp-sub' }, selectedNode.data.summary),
               selectedNode.data.evolution && h('p', { key: 'ev', className: 'drw-theme-evo' }, `演变脉络：${selectedNode.data.evolution}`),
-              h('div', { key: 'ls', className: 'drw-graph-insp-list' }, (selectedNode.data.items || []).slice(0, 10).map((it) => h('button', {
+              h('div', { key: 'ls', className: 'drw-graph-insp-list' }, (selectedNode.data.items || []).slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 12).map((it) => h('button', {
                 key: it.key || it.highlightId, type: 'button', className: 'drw-theme-item',
                 onClick: () => onOpenHighlight && onOpenHighlight(it.bookId, it.highlightId),
               }, [
                 h('span', { key: 'm', className: 'drw-theme-item-meta' }, [
                   h('span', { key: 'd', className: 'drw-dot', 'data-color': it.color || 'amber' }),
-                  h('span', { key: 'b' }, it.bookTitle || '未命名'),
+                  h('span', { key: 'b' }, cleanBookShortTitle(it.bookTitle || '未命名')),
+                  it.createdAt && h('span', { key: 'dt', style: { marginLeft: 'auto', opacity: 0.78 } }, shortDateOf(it.createdAt)),
                 ]),
                 h('span', { key: 't', className: 'drw-theme-item-quote' }, `“${String(it.text || it.note || '').slice(0, 65)}”`),
               ]))),
@@ -606,15 +684,188 @@
             selectedNode.kind === 'book' && h(React.Fragment, { key: 'bk' }, [
               h('strong', { key: 'bt', className: 'drw-graph-insp-title' }, selectedNode.fullTitle || selectedNode.label),
               h('span', { key: 'bc', className: 'drw-graph-insp-sub' }, `共 ${selectedNode.items.length} 条关联想法`),
-              h('div', { key: 'ls', className: 'drw-graph-insp-list' }, selectedNode.items.slice(0, 10).map((it) => h('button', {
+              h('div', { key: 'ls', className: 'drw-graph-insp-list' }, selectedNode.items.slice().sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0)).slice(0, 12).map((it) => h('button', {
                 key: it.highlightId, type: 'button', className: 'drw-theme-item',
                 onClick: () => onOpenHighlight && onOpenHighlight(it.bookId, it.highlightId),
               }, [
+                it.dayKey && h('span', { key: 'dt', className: 'drw-theme-item-meta' }, shortDateOf(it.dayKey)),
                 h('span', { key: 't', className: 'drw-theme-item-quote' }, `“${String(it.text || it.note || '').slice(0, 75)}”`),
                 it.note && h('span', { key: 'n', className: 'drw-theme-item-note' }, `笔记：${it.note.slice(0, 50)}`),
               ]))),
             ]),
           ]),
         ]),
+        timeSteps.length > 1 && h('div', { key: 'tlbar', className: 'drw-graph-timeline' }, [
+          h('button', {
+            key: 'play', type: 'button', className: 'drw-graph-tl-btn',
+            onClick: () => {
+              if (playing) { setPlaying(false); return; }
+              if (timeIdx < 0 || timeIdx >= timeSteps.length - 1) setTimeIdx(0);
+              setPlaying(true);
+            },
+          }, playing ? '⏸ 暂停回放' : '▶ 回放演变'),
+          h('input', {
+            key: 'rng', type: 'range', className: 'drw-graph-tl-range',
+            min: 0, max: timeSteps.length - 1,
+            value: timeIdx < 0 ? timeSteps.length - 1 : timeIdx,
+            'aria-label': '按日期回放思维图谱演变',
+            onChange: (e) => { setPlaying(false); setTimeIdx(Number(e.target.value)); },
+          }),
+          h('span', { key: 'meta', className: 'drw-graph-tl-meta' }, [
+            h('span', { key: 'd', className: 'drw-graph-tl-date' }, activeCutoff || '全部时间'),
+            h('span', { key: 'c' }, `· ${fullTopology.nodes.filter((n) => n.kind === 'highlight').length} 想法 / ${fullTopology.nodes.filter((n) => n.kind === 'theme').length} 主题`),
+          ]),
+          activeCutoff && h('button', {
+            key: 'all', type: 'button', className: 'drw-graph-pill',
+            onClick: () => { setPlaying(false); setTimeIdx(-1); },
+          }, '回到全部'),
+        ]),
+      ]);
+    }
+
+    /** Chronological stage-evolution view: see how reading questions and focus shift over time. */
+    function TimelineView(props) {
+      const { themes = [], books = [], onOpenHighlight } = props;
+      const [onlyDeep, setOnlyDeep] = useState(false);
+      const [asc, setAsc] = useState(false);
+      const [selectedDay, setSelectedDay] = useState('');
+
+      const timelineData = useMemo(() => {
+        const themeByKey = new Map();
+        (Array.isArray(themes) ? themes : []).forEach((th) => {
+          if (!th || PRESET_THEME_IDS.has(th.id)) return;
+          (th.items || []).forEach((it) => {
+            if (!it || !it.bookId || !it.highlightId) return;
+            const k = `${it.bookId}::${it.highlightId}`;
+            if (!themeByKey.has(k)) themeByKey.set(k, []);
+            themeByKey.get(k).push({ id: th.id || th.title, title: th.title || '主题' });
+          });
+        });
+
+        const byDay = new Map();
+        (Array.isArray(books) ? books : []).forEach((b) => {
+          if (!b || !b.id) return;
+          const bookTitle = cleanBookShortTitle(b.title || b.name);
+          (Array.isArray(b.highlights) ? b.highlights : []).forEach((hl) => {
+            if (!hl || !hl.id) return;
+            const dk = dayKeyOf(hl.createdAt) || '未记录日期';
+            if (!byDay.has(dk)) byDay.set(dk, { day: dk, books: new Set(), items: [], doubts: 0, notes: 0, themeCounts: new Map() });
+            const bucket = byDay.get(dk);
+            bucket.books.add(bookTitle);
+            const hasNote = Boolean(hl.note && String(hl.note).trim());
+            const isDoubt = hl.color === 'sky' || /[？?]/.test(hl.note || '');
+            if (isDoubt) bucket.doubts += 1;
+            if (hasNote) bucket.notes += 1;
+            const matchedThemes = themeByKey.get(`${b.id}::${hl.id}`) || [];
+            matchedThemes.forEach((th) => {
+              bucket.themeCounts.set(th.title, (bucket.themeCounts.get(th.title) || 0) + 1);
+            });
+            bucket.items.push({
+              bookId: b.id,
+              bookTitle,
+              highlightId: hl.id,
+              color: hl.color || 'amber',
+              text: hl.text || '',
+              note: hl.note || '',
+              chapterTitle: chapterLabel(hl),
+              createdAt: hl.createdAt || 0,
+              hasNote,
+              isDoubt,
+              themes: matchedThemes,
+            });
+          });
+        });
+
+        // Sort chronologically ascending first to compute "newly emerged" vs "continued" themes per stage
+        const orderedAsc = [...byDay.values()].sort((a, b) => a.day.localeCompare(b.day));
+        const seenThemes = new Set();
+        const stages = orderedAsc.map((st) => {
+          const themeList = [...st.themeCounts.entries()]
+            .sort((a, b) => b[1] - a[1])
+            .map(([title, count]) => ({ title, count, isNew: !seenThemes.has(title) }));
+          themeList.forEach((t) => seenThemes.add(t.title));
+          st.items.sort((a, b) => (a.createdAt || 0) - (b.createdAt || 0));
+          return {
+            day: st.day,
+            books: [...st.books],
+            total: st.items.length,
+            doubts: st.doubts,
+            notes: st.notes,
+            themes: themeList,
+            items: st.items,
+          };
+        });
+        return stages;
+      }, [books, themes]);
+
+      if (timelineData.length === 0) {
+        return h('div', { className: 'drw-state' }, '还没有带时间戳的划线记录，去书里划几句或写条想法后这里会自动长出时间轨迹。');
+      }
+
+      const displayStages = asc ? timelineData : timelineData.slice().reverse();
+      const visibleStages = selectedDay ? displayStages.filter((st) => st.day === selectedDay) : displayStages;
+
+      return h('div', { className: 'drw-tl-wrap' }, [
+        h('div', { key: 'bar', className: 'drw-tl-bar' }, [
+          h('div', { key: 'l', className: 'drw-tl-pills' }, [
+            h('button', {
+              key: 'deep', type: 'button',
+              className: 'drw-graph-pill' + (onlyDeep ? ' is-active' : ''),
+              onClick: () => setOnlyDeep((v) => !v),
+            }, onlyDeep ? '仅看疑惑与笔记 ✓' : '仅看疑惑与笔记'),
+            h('button', {
+              key: 'ord', type: 'button',
+              className: 'drw-graph-pill',
+              onClick: () => setAsc((v) => !v),
+            }, asc ? '↑ 正序（看演变）' : '↓ 倒序（最新在前）'),
+            selectedDay && h('button', {
+              key: 'clr', type: 'button', className: 'drw-graph-pill is-active',
+              onClick: () => setSelectedDay(''),
+            }, `已筛选：${selectedDay} ✕`),
+          ]),
+          h('span', { key: 'r', className: 'drw-graph-tl-meta' }, `共 ${timelineData.length} 个阅读日 · 金色标签表示当日新出现的关注点`),
+        ]),
+        h('div', { key: 'stages', className: 'drw-tl-stages' }, timelineData.map((st) => h('button', {
+          key: st.day, type: 'button',
+          className: 'drw-tl-stage' + (selectedDay === st.day ? ' is-active' : ''),
+          onClick: () => setSelectedDay((prev) => (prev === st.day ? '' : st.day)),
+        }, [
+          h('div', { key: 'h', className: 'drw-tl-stage-head' }, [
+            h('span', { key: 'd', className: 'drw-tl-stage-date' }, st.day),
+            h('span', { key: 's', className: 'drw-tl-stage-stat' }, `${st.total} 划${st.doubts ? ` · ${st.doubts} 疑` : ''}${st.notes ? ` · ${st.notes} 记` : ''}`),
+          ]),
+          h('div', { key: 'b', className: 'drw-tl-stage-books' }, st.books.join('、')),
+          st.themes.length > 0 && h('div', { key: 't', className: 'drw-tl-tags' }, st.themes.slice(0, 3).map((th) => h('span', {
+            key: th.title,
+            className: 'drw-tl-tag' + (th.isNew ? ' is-new' : ''),
+            title: th.title,
+          }, (th.isNew ? '✨ 新 · ' : '') + (th.title.length > 12 ? th.title.slice(0, 12) + '…' : th.title)))),
+        ]))),
+        h('div', { key: 'stream', className: 'drw-tl-stream' }, visibleStages.map((st) => {
+          const rows = onlyDeep ? st.items.filter((it) => it.isDoubt || it.hasNote) : st.items;
+          return h('section', { key: st.day, className: 'drw-tl-day' }, [
+            h('span', { key: 'dot', className: 'drw-tl-day-dot' }),
+            h('div', { key: 'hd', className: 'drw-tl-day-head' }, [
+              h('span', { key: 't', className: 'drw-tl-day-title' }, st.day),
+              h('span', { key: 's', className: 'drw-tl-day-sub' }, `${st.books.join(' / ')} · ${rows.length} 条记录`),
+            ]),
+            rows.length === 0
+              ? h('div', { key: 'emp', className: 'drw-tl-day-sub' }, '当日暂无疑惑或笔记（可关闭「仅看疑惑与笔记」查看全部摘录）')
+              : h('div', { key: 'its', className: 'drw-tl-items' }, rows.slice(0, 20).map((it) => h('button', {
+                key: `${it.bookId}::${it.highlightId}`, type: 'button', className: 'drw-tl-item',
+                onClick: () => onOpenHighlight && onOpenHighlight(it.bookId, it.highlightId),
+              }, [
+                h('div', { key: 'm', className: 'drw-tl-item-meta' }, [
+                  h('span', { key: 'd', className: 'drw-dot', 'data-color': it.color }),
+                  h('span', { key: 'b' }, it.bookTitle),
+                  it.chapterTitle && h('span', { key: 'c' }, `· ${it.chapterTitle}`),
+                  it.themes.length > 0 && h('span', { key: 'th', className: 'drw-tl-tag', style: { marginLeft: 'auto' } },
+                    it.themes[0].title.length > 14 ? it.themes[0].title.slice(0, 14) + '…' : it.themes[0].title),
+                ]),
+                it.text && h('div', { key: 'q', className: 'drw-tl-item-quote' }, `“${it.text.slice(0, 110)}${it.text.length > 110 ? '…' : ''}”`),
+                it.note && h('div', { key: 'n', className: 'drw-tl-item-note' }, `📝 ${it.note}`),
+              ]))),
+          ]);
+        })),
       ]);
     }

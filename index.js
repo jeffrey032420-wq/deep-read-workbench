@@ -636,10 +636,19 @@ export function apply(ctx) {
       }
     }
 
+    const prevThemes = readThemes()
+    const prevSnapshots = Array.isArray(prevThemes && prevThemes.snapshots) ? prevThemes.snapshots : []
+    const nextSnapshot = {
+      at: Date.now(),
+      totalItems: allItems.length,
+      themes: themes.map((t) => ({ id: t.id, title: t.title, count: Array.isArray(t.items) ? t.items.length : 0 })),
+    }
+    const snapshots = [...prevSnapshots, nextSnapshot].slice(-12)
     const result = {
-      updatedAt: Date.now(),
+      updatedAt: nextSnapshot.at,
       totalItems: allItems.length,
       themes,
+      snapshots,
       obsidianSynced: false,
     }
     result.obsidianSynced = syncThemesToObsidian(result)
