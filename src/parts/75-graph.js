@@ -76,6 +76,7 @@
           if (!b || !b.id) return;
           const bookTitle = String(b.title || b.name || '未命名').replace(/\.[^.]+$/, '').trim();
           const bookHighlights = Array.isArray(b.highlights) ? b.highlights : [];
+          if (bookHighlights.length === 0) return;
           const kept = bookHighlights.filter((h) => {
             if (!h || !h.id) return false;
             const hasNote = Boolean(h.note && String(h.note).trim());
@@ -85,15 +86,15 @@
             if (showPlain) return true;
             return hasNote || isDoubt || isLinked;
           });
-          if (kept.length === 0) return;
 
           const bookNodeId = 'book:' + b.id;
+          const shortTitle = bookTitle.length > 12 ? bookTitle.slice(0, 12) + '…' : bookTitle;
           addNode({
             id: bookNodeId,
             kind: 'book',
-            label: bookTitle.slice(0, 14),
+            label: shortTitle,
             fullTitle: bookTitle,
-            r: Math.min(13, 8 + Math.sqrt(kept.length) * 0.9),
+            r: Math.min(13, 8 + Math.sqrt(Math.max(1, kept.length || bookHighlights.length)) * 0.8),
             bookId: b.id,
             items: [],
           });
@@ -137,24 +138,27 @@
           });
         });
 
-        // 2. Attach viewpoint clusters (skip only legacy generic bucket ids if still cached)
+        // 2. Attach viewpoint clusters (connect to kept highlights, and directly to books whose highlights participate)
         const realThemes = (Array.isArray(themes) ? themes : []).filter((th) => th && !PRESET_THEME_IDS.has(th.id));
         realThemes.forEach((th) => {
-          // Include highlights belonging to this viewpoint (prefer already-kept nodes; also allow noted/themed highlights)
           const matchedNodes = [];
+          const matchedBookIds = new Set();
           (th.items || []).forEach((it) => {
             if (!it || !it.bookId || !it.highlightId) return;
             const hlId = `hl:${it.bookId}::${it.highlightId}`;
             const existing = nodeMap.get(hlId);
             if (existing) matchedNodes.push(existing);
+            else if (nodeMap.has('book:' + it.bookId)) matchedBookIds.add('book:' + it.bookId);
           });
-          if (matchedNodes.length === 0) return;
+          if (matchedNodes.length === 0 && matchedBookIds.size === 0) return;
           const themeNodeId = 'theme:' + (th.id || th.title);
+          const rawTitle = th.title || '观点';
           addNode({
             id: themeNodeId,
             kind: 'theme',
-            label: th.title || '观点',
-            r: Math.min(14, 9 + Math.sqrt(matchedNodes.length) * 0.9),
+            label: rawTitle.length > 14 ? rawTitle.slice(0, 14) + '…' : rawTitle,
+            fullTitle: rawTitle,
+            r: Math.min(14, 9 + Math.sqrt(Math.max(1, matchedNodes.length)) * 0.9),
             data: th,
             count: (th.items || []).length,
           });
@@ -166,6 +170,15 @@
               curvature: 0.14,
             });
             addNeighbor(themeNodeId, hn.id);
+          });
+          matchedBookIds.forEach((bNodeId) => {
+            links.push({
+              source: themeNodeId,
+              target: bNodeId,
+              kind: 'theme',
+              curvature: 0.12,
+            });
+            addNeighbor(themeNodeId, bNodeId);
           });
         });
 

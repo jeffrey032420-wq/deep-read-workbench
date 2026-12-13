@@ -798,10 +798,13 @@
                     ]),
                     sorted.length > 1 && h('div', { key: 'filter', className: 'drw-filter' }, [
                       h('button', { key: 'all', type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === 'all', onClick: () => setFilterBook('all') }, t('library.filterAll')),
-                      ...sorted.map((book) => h('button', {
-                        key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
-                        title: book.title || book.name, onClick: () => setFilterBook(book.id),
-                      }, (book.title || book.name).slice(0, 14))),
+                      ...sorted.map((book) => {
+                        const bt = book.title || book.name || '';
+                        return h('button', {
+                          key: book.id, type: 'button', className: 'drw-chip', 'aria-pressed': filterBook === book.id,
+                          title: bt, onClick: () => setFilterBook(book.id),
+                        }, bt.length > 12 ? bt.slice(0, 12) + '…' : bt);
+                      }),
                     ]),
                     shelfCards.length > 0
                       ? h('div', { key: 'cards', id: 'drw-shelf-cards', className: 'drw-shelf-cards' }, shelfCards)

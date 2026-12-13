@@ -369,11 +369,12 @@
             if (!renditionRef.current) return;
             try {
               const contents = rendition.getContents();
-              if (!contents || contents.length === 0) {
-                rendition.display(lastRef.current.cfi || lastRef.current.href || target).catch(() => {});
+              const anchor = lastRef.current.cfi || lastRef.current.href || target;
+              if ((!contents || contents.length === 0 || mode !== 'paged') && anchor) {
+                rendition.display(anchor).catch(() => {});
               }
             } catch (error) { /* ignore */ }
-          }, 160);
+          }, 180);
         };
         const runDisplay = () => {
           if (displayed) return;
@@ -529,7 +530,7 @@
       const chapterTexts = useRef(new Map());
       const published = useRef(new Set());
       const totalChaptersRef = useRef(book.totalChapters || 1);
-      const [state, data] = useStoredFile(book, reloadKey, async (stored) => {
+      const [state, data] = useStoredFile(book, `${reloadKey}:${book.mode || 'scroll'}`, async (stored) => {
         try {
           const { ePub } = await loadChunk('./client.epub.js');
           const epubBook = ePub(stored);
@@ -783,7 +784,14 @@
           h(IconButton, { key: 'n2', label: tr('viewer.next'), onClick: () => stageApiRef.current && stageApiRef.current.next() }, h(Icon, { name: 'chevronRight' })),
         ]),
         reading && tocOpen && h('div', { key: 'toc', className: 'drw-toc', role: 'navigation', 'aria-label': tr('viewer.toc') },
-          h(TocList, { items: data.toc, depth: 0, onPick: (item) => { setTocOpen(false); if (stageApiRef.current) stageApiRef.current.display(item.href); } })),
+            h(TocList, {
+          items: data.toc,
+          depth: 0,
+          onPick: (item) => {
+            setTocOpen(false);
+            if (stageApiRef.current) stageApiRef.current.display(item.href);
+          },
+        })),
         drawer === 'notes' && h(HighlightDrawer, {
           key: 'notes', book, onClose: () => setDrawer(null),
           onJump: (highlight) => { if (highlight.cfi && stageApiRef.current) stageApiRef.current.display(highlight.cfi); setDrawer(null); },
