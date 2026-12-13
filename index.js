@@ -1227,10 +1227,11 @@ export function apply(ctx) {
       `} else {`,
       `  Get-Process | Where-Object { $_.ProcessName -match 'z-?lib' } | Stop-Process -Force -ErrorAction SilentlyContinue`,
       `  Start-Sleep -Milliseconds 300`,
-      `  Start-Process -FilePath '${exeEsc}' -WorkingDirectory '${dirEsc}'`,
+      `  Start-Process -FilePath '${exeEsc}' -WorkingDirectory '${dirEsc}' -WindowStyle Normal`,
       `}`,
     ].join('; ')
-    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', psScript], { detached: true, stdio: 'ignore' }).unref()
+    const encoded = Buffer.from(psScript, 'utf16le').toString('base64')
+    spawn('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded], { detached: true, stdio: 'ignore' }).unref()
     return { ok: true, exePath: cfg.exePath, downloadsPath: cfg.downloadsPath, watching: true }
   }
   function readSharedState() {
