@@ -6148,6 +6148,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 
     let zlibPollTimer = 0;
     let zlibLastSeen = Date.now();
+    const zlibSeenIds = new Set();
 
     function startZlibPoll() {
       if (zlibPollTimer) return;
@@ -6163,9 +6164,13 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           const data = await res.json();
           if (data && data.ok && Array.isArray(data.imported) && data.imported.length > 0) {
             zlibLastSeen = Math.max(zlibLastSeen, ...data.imported.map((it) => it.addedAt || 0));
-            await library.syncRemote();
-            const titles = data.imported.map((it) => `《${it.title}》`).join('、');
-            if (runtime.overlay) runtime.overlay.toast(`📚 ${titles} 已从 Z-Library 自动加入书架！`, 'ok');
+            const fresh = data.imported.filter((it) => it && it.id && !zlibSeenIds.has(it.id));
+            if (fresh.length > 0) {
+              fresh.forEach((it) => zlibSeenIds.add(it.id));
+              await library.syncRemote();
+              const titles = fresh.map((it) => `《${it.title}》`).join('、');
+              if (runtime.overlay) runtime.overlay.toast(`📚 ${titles} 已从 Z-Library 自动加入书架！`, 'ok');
+            }
           }
           if (data && !data.watching) {
             clearInterval(zlibPollTimer);

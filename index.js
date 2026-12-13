@@ -790,7 +790,8 @@ export function apply(ctx) {
         }
         if (url.searchParams.get('zlibStatus') === '1') {
           const cfg = resolveZlibConfig()
-          const since = asInt(url.searchParams.get('since'), 0)
+          const sinceRaw = Number(url.searchParams.get('since'))
+          const since = Number.isFinite(sinceRaw) ? Math.trunc(sinceRaw) : 0
           const imported = recentZlibImports.filter((it) => it.addedAt > since)
           writeJson(response, 200, {
             ok: true,
@@ -1229,12 +1230,20 @@ export function apply(ctx) {
     if (!cfg.exePath) return { ok: false, error: '未找到 Z-Library 桌面端可执行文件', ...cfg }
     startZlibWatcher()
     ensureZlibProtocol(cfg.exePath)
-    // Clear any headless/stuck Z-Library processes so protocol launch opens a fresh visible window
+    let focused = false
     try {
-      const psClean = `$vis = Get-Process | Where-Object { $_.ProcessName -match 'z-?lib' -and $_.MainWindowHandle -ne 0 }; if ($vis) { Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);' -Name Win -Namespace Z; $vis | ForEach-Object { [Z.Win]::ShowWindow($_.MainWindowHandle, 9) | Out-Null; [Z.Win]::SetForegroundWindow($_.MainWindowHandle) | Out-Null } } else { Get-Process | Where-Object { $_.ProcessName -match 'z-?lib' } | Stop-Process -Force -ErrorAction SilentlyContinue }`
-      execFileSync('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(psClean, 'utf16le').toString('base64')], { windowsHide: true, stdio: 'ignore', timeout: 3000 })
+      const psClean = `$vis = Get-Process | Where-Object { $_.ProcessName -match 'z-?lib' -and $_.MainWindowHandle -ne 0 }; if ($vis) { Add-Type -MemberDefinition '[DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);' -Name Win -Namespace Z; $vis | ForEach-Object { [Z.Win]::ShowWindow($_.MainWindowHandle, 9) | Out-Null; [Z.Win]::SetForegroundWindow($_.MainWindowHandle) | Out-Null }; Write-Output 'FOCUSED' } else { Get-Process | Where-Object { $_.ProcessName -match 'z-?lib' } | Stop-Process -Force -ErrorAction SilentlyContinue }`
+      const out = execFileSync('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-EncodedCommand', Buffer.from(psClean, 'utf16le').toString('base64')], { windowsHide: true, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 4000 })
+      focused = String(out || '').includes('FOCUSED')
     } catch {}
-    return { ok: true, exePath: cfg.exePath, downloadsPath: cfg.downloadsPath, watching: true, protocolUrl: 'dsh-zlib://open' }
+    if (!focused) {
+      // Use PowerShell Start-Process (ShellExecuteEx with SW_SHOWNORMAL) -> explorer.exe -> dsh-zlib://open
+      // so the GUI window is never hidden by dsh web's daemon STARTUPINFO
+      try {
+        execFileSync('powershell.exe', ['-NoProfile', '-WindowStyle', 'Hidden', '-Command', 'Start-Process "explorer.exe" -ArgumentList "dsh-zlib://open" -WindowStyle Normal'], { windowsHide: true, stdio: 'ignore', timeout: 5000 })
+      } catch {}
+    }
+    return { ok: true, exePath: cfg.exePath, downloadsPath: cfg.downloadsPath, watching: true, focused, protocolUrl: 'dsh-zlib://open' }
   }
   function readSharedState() {
     try {
