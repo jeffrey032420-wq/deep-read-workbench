@@ -446,7 +446,7 @@ export function apply(ctx) {
             const sb = String(b && b.id || '').includes('chat') ? -2 : String(b && b.id || '').includes('flash') ? -1 : 0
             return sa - sb
           })
-          for (const m of sortedModels.slice(0, 3)) {
+          for (const m of sortedModels.slice(0, 1)) {
             if (m && m.id && !routes.some((x) => x.provider === p.id && x.model === m.id)) {
               routes.push({ provider: p.id, model: m.id })
             }
@@ -831,8 +831,8 @@ export function apply(ctx) {
         ].join('\n'),
         system: '你是深度阅读问题追踪助手，只做有方向性的思想回应匹配，不凑数，只返回纯 JSON。',
         purpose: 'deep-read-question-clues',
-        maxTokens: 2800,
-        timeoutMs: 40000,
+        maxTokens: 2000,
+        timeoutMs: 18000,
       })
       if (parsed && Array.isArray(parsed.matches)) {
         matches = parsed.matches
@@ -850,13 +850,14 @@ export function apply(ctx) {
         const scored = []
         candidates.forEach((c, idx) => {
           if (c.bookId === q.bookId && c.highlightId === q.highlightId) return
-          let overlap = 0
-          for (const t of qTok) if (candTokens[idx].has(t)) overlap += 1
-          if (overlap >= 3) scored.push({ ci: c.idx, overlap, cross: c.bookId !== q.bookId ? 1 : 0 })
+          const shared = []
+          for (const t of qTok) if (candTokens[idx].has(t)) shared.push(t)
+          if (shared.length >= 2) scored.push({ ci: c.idx, overlap: shared.length, shared: shared.slice(0, 3), cross: c.bookId !== q.bookId ? 1 : 0 })
         })
         scored.sort((a, b) => (b.cross - a.cross) || (b.overlap - a.overlap))
         for (const s of scored.slice(0, 2)) {
-          matches.push({ qi, ci: s.ci, stance: '呼应', reason: '两处段落围绕相近的核心概念展开了呼应与延伸。' })
+          const kw = s.shared.join(' / ')
+          matches.push({ qi, ci: s.ci, stance: s.cross ? '呼应' : '补充', reason: kw ? `围绕「${kw}」与该疑问形成呼应与对照。` : '两处段落围绕相近的核心概念展开了呼应与延伸。' })
         }
       })
     }
