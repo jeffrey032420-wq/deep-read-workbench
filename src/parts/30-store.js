@@ -196,6 +196,10 @@
         })().finally(() => { this.loading = undefined; });
         return this.loading;
       },
+      async syncRemote() {
+        this.loaded = false;
+        return this.load();
+      },
       get(id) {
         return this.books.find((book) => book.id === id);
       },

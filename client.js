@@ -1760,6 +1760,10 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         })().finally(() => { this.loading = undefined; });
         return this.loading;
       },
+      async syncRemote() {
+        this.loaded = false;
+        return this.load();
+      },
       get(id) {
         return this.books.find((book) => book.id === id);
       },
@@ -6142,40 +6146,123 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
     const FIND_BOOKS_KEY = 'deepread.findBooksUrl.v1';
     const DEFAULT_FIND_BOOKS_URL = 'https://z-library.sk/';
 
+    let zlibPollTimer = 0;
+    let zlibLastSeen = Date.now();
+
+    function startZlibPoll() {
+      if (zlibPollTimer) return;
+      const stopAt = Date.now() + 15 * 60 * 1000;
+      zlibPollTimer = setInterval(async () => {
+        if (Date.now() > stopAt) {
+          clearInterval(zlibPollTimer);
+          zlibPollTimer = 0;
+          return;
+        }
+        try {
+          const res = await fetch(`${HOST_ROUTE}?zlibStatus=1&since=${zlibLastSeen}`, { credentials: 'same-origin' });
+          const data = await res.json();
+          if (data && data.ok && Array.isArray(data.imported) && data.imported.length > 0) {
+            zlibLastSeen = Math.max(zlibLastSeen, ...data.imported.map((it) => it.addedAt || 0));
+            await library.syncRemote();
+            const titles = data.imported.map((it) => `《${it.title}》`).join('、');
+            if (runtime.overlay) runtime.overlay.toast(`📚 ${titles} 已从 Z-Library 自动加入书架！`, 'ok');
+          }
+          if (data && !data.watching) {
+            clearInterval(zlibPollTimer);
+            zlibPollTimer = 0;
+          }
+        } catch {}
+      }, 2500);
+    }
+
     function FindBooksButton() {
+      const [mode, setMode] = useState(() => {
+        try { return localStorage.getItem('deepread.findMode') || 'desktop'; } catch (e) { return 'desktop'; }
+      });
       const [url, setUrl] = useState(() => {
         try { return localStorage.getItem(FIND_BOOKS_KEY) || DEFAULT_FIND_BOOKS_URL; } catch (e) { return DEFAULT_FIND_BOOKS_URL; }
       });
-      const editUrl = (event) => {
+      const [launching, setLaunching] = useState(false);
+      const [watching, setWatching] = useState(false);
+
+      const launchDesktop = async () => {
+        setLaunching(true);
+        try {
+          const res = await fetch(HOST_ROUTE, {
+            method: 'POST',
+            credentials: 'same-origin',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ op: 'launchZlib', sessionId: bridge.sessionId || 'default' }),
+          });
+          const data = await res.json();
+          if (data && data.ok) {
+            setWatching(true);
+            startZlibPoll();
+            if (runtime.overlay) runtime.overlay.toast('已启动 Z-Library 桌面端，下载完成后自动加入书架', 'ok');
+          } else if (runtime.overlay) {
+            runtime.overlay.toast((data && data.error) || '未检测到 Z-Library 桌面端', 'error');
+          }
+        } catch (err) {
+          if (runtime.overlay) runtime.overlay.toast('启动 Z-Library 桌面端失败', 'error');
+        } finally {
+          setLaunching(false);
+        }
+      };
+
+      const editEntry = (event) => {
         event.preventDefault();
         event.stopPropagation();
-        const next = window.prompt('设置找书入口网址（可随时更换最新可用域名）：', url);
+        const current = mode === 'desktop' ? 'desktop' : url;
+        const next = window.prompt('输入 "desktop" 连接 Z-Library 桌面端，或输入网页找书网址：', current);
         if (next === null) return;
         const trimmed = next.trim();
         if (!trimmed) return;
+        if (trimmed.toLowerCase() === 'desktop') {
+          setMode('desktop');
+          try { localStorage.setItem('deepread.findMode', 'desktop'); } catch (e) { /* ignore */ }
+          return;
+        }
         const normalized = /^https?:\/\//i.test(trimmed) ? trimmed : ('https://' + trimmed);
+        setMode('web');
         setUrl(normalized);
-        try { localStorage.setItem(FIND_BOOKS_KEY, normalized); } catch (e) { /* ignore */ }
+        try {
+          localStorage.setItem('deepread.findMode', 'web');
+          localStorage.setItem(FIND_BOOKS_KEY, normalized);
+        } catch (e) { /* ignore */ }
       };
+
       return h('span', { className: 'drw-find-wrap' }, [
-        h('a', {
-          key: 'go',
-          className: 'drw-find-btn',
-          href: url,
-          target: '_blank',
-          rel: 'noopener noreferrer',
-          title: '跳转找书 (' + url + ')',
-        }, [
-          h(Icon, { key: 'i', name: 'search', size: 13 }),
-          h('span', { key: 't' }, '找书'),
-        ]),
+        mode === 'desktop'
+          ? h('button', {
+            key: 'go',
+            type: 'button',
+            className: 'drw-find-btn',
+            style: { border: 0, background: 'transparent', cursor: 'pointer' },
+            disabled: launching,
+            title: '启动 Z-Library 桌面端（下载后自动加入书架）',
+            onClick: launchDesktop,
+          }, [
+            h(Icon, { key: 'i', name: 'search', size: 13 }),
+            h('span', { key: 't' }, launching ? '启动中…' : watching ? '找书 · 监听中' : '找书'),
+          ])
+          : h('a', {
+            key: 'go',
+            className: 'drw-find-btn',
+            href: url,
+            target: '_blank',
+            rel: 'noopener noreferrer',
+            title: '跳转找书 (' + url + ')',
+          }, [
+            h(Icon, { key: 'i', name: 'search', size: 13 }),
+            h('span', { key: 't' }, '找书'),
+          ]),
         h('button', {
           key: 'ed',
           type: 'button',
           className: 'drw-find-edit',
-          title: '修改找书网址',
-          'aria-label': '修改找书网址',
-          onClick: editUrl,
+          title: '切换 Z-Library 桌面端或网页入口',
+          'aria-label': '切换找书入口',
+          onClick: editEntry,
         }, h(Icon, { name: 'edit', size: 11 })),
       ]);
     }

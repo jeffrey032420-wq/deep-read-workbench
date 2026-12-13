@@ -9,7 +9,9 @@
  */
 
 import { randomUUID } from 'node:crypto'
+import { execFileSync, spawn } from 'node:child_process'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync, createReadStream } from 'node:fs'
+import { homedir } from 'node:os'
 import { basename, extname, join } from 'node:path'
 
 const ROUTE = '/dsh-deep-read-workbench/api'
@@ -786,6 +788,20 @@ export function apply(ctx) {
           writeJson(response, 200, { ok: true, ...data })
           return
         }
+        if (url.searchParams.get('zlibStatus') === '1') {
+          const cfg = resolveZlibConfig()
+          const since = asInt(url.searchParams.get('since'), 0)
+          const imported = recentZlibImports.filter((it) => it.addedAt > since)
+          writeJson(response, 200, {
+            ok: true,
+            available: Boolean(cfg.exePath),
+            exePath: cfg.exePath,
+            downloadsPath: cfg.downloadsPath,
+            watching: Boolean(zlibWatcherTimer),
+            imported,
+          })
+          return
+        }
         const wanted = url.searchParams.get('session')
         const state = wanted ? sessions.get(wanted) : undefined
         writeJson(response, 200, {
@@ -981,6 +997,16 @@ export function apply(ctx) {
         return
       }
 
+      if (body.op === 'launchZlib') {
+        try {
+          const res = launchZlibApp()
+          writeJson(response, res.ok ? 200 : 404, res)
+        } catch (error) {
+          writeJson(response, 500, { ok: false, error: String(error && error.message || error) })
+        }
+        return
+      }
+
       if (body.op === 'layoutDebug') {
         layoutDebug.set(sessionId, {
           label: asString(body.label, 80),
@@ -1015,6 +1041,185 @@ export function apply(ctx) {
   const SHARED_STATE_FILE = join(SHARED_DIR, 'state.json')
   function ensureShared() {
     if (!existsSync(SHARED_FILES_DIR)) mkdirSync(SHARED_FILES_DIR, { recursive: true })
+  }
+
+  const ZLIB_EXTS = new Set(['.epub', '.pdf', '.md', '.txt'])
+  const ZLIB_APPDATA = join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Z-Library')
+  const zlibKnownFiles = new Map()
+  const zlibSizeStable = new Map()
+  const recentZlibImports = []
+  let zlibWatcherTimer = null
+  let zlibWatchUntil = 0
+  let cachedZlibExe = ''
+
+  function resolveZlibConfig() {
+    if (!cachedZlibExe || !existsSync(cachedZlibExe)) {
+      const candidates = [
+        process.env.DRW_ZLIB_EXE,
+        'D:\\新建文件夹 (4)\\Z-Library\\Z-Library.exe',
+        join(homedir(), 'AppData', 'Local', 'Programs', 'Z-Library', 'Z-Library.exe'),
+        join(homedir(), 'Desktop', 'Z-Library.exe'),
+      ].filter(Boolean)
+      cachedZlibExe = candidates.find((p) => existsSync(p)) || ''
+      if (!cachedZlibExe) {
+        const lnk = join(process.env.APPDATA || join(homedir(), 'AppData', 'Roaming'), 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Z-Library.lnk')
+        if (existsSync(lnk)) {
+          try {
+            const target = execFileSync('powershell.exe', [
+              '-NoProfile', '-Command',
+              `(New-Object -ComObject WScript.Shell).CreateShortcut('${lnk.replace(/'/g, "''")}').TargetPath`,
+            ], { encoding: 'utf8', timeout: 3000 }).trim()
+            if (target && existsSync(target)) cachedZlibExe = target
+          } catch {}
+        }
+      }
+    }
+    let downloadsPath = join(homedir(), 'Downloads')
+    try {
+      const cfgPath = join(ZLIB_APPDATA, 'settings.json')
+      if (existsSync(cfgPath)) {
+        const cfg = JSON.parse(readFileSync(cfgPath, 'utf8'))
+        if (cfg && cfg.downloadsPath && existsSync(cfg.downloadsPath)) downloadsPath = cfg.downloadsPath
+      }
+    } catch {}
+    return { exePath: cachedZlibExe, downloadsPath }
+  }
+
+  function cleanZlibTitle(fileName) {
+    return String(fileName || '')
+      .replace(/\.[^.]+$/, '')
+      .replace(/\s*\([^)]*(?:z-lib|1lib|z-library)[^)]*\)\s*/gi, ' ')
+      .replace(/\s+/g, ' ')
+      .trim() || String(fileName || '未命名')
+  }
+
+  function importZlibFileToShared(filePath) {
+    try {
+      if (!existsSync(filePath)) return null
+      const st = statSync(filePath)
+      if (!st.isFile() || st.size <= 0) return null
+      const name = basename(filePath)
+      const ext = extname(name).toLowerCase()
+      if (!ZLIB_EXTS.has(ext)) return null
+      const kind = ext.slice(1)
+      const shared = readSharedState()
+      const duplicate = (shared.books || []).find((b) => b && b.name === name && b.size === st.size)
+      if (duplicate) return null
+      ensureShared()
+      const id = randomUUID()
+      const now = Date.now()
+      const bytes = readFileSync(filePath)
+      writeFileSync(join(SHARED_FILES_DIR, safeFileId(id) + '.bin'), bytes)
+      const title = cleanZlibTitle(name)
+      const book = {
+        id,
+        name,
+        title,
+        kind,
+        size: st.size,
+        addedAt: now,
+        lastOpenedAt: now,
+        totalChapters: 1,
+        currentChapterIndex: 0,
+        chapterTitle: '',
+        percent: 0,
+        mode: kind === 'pdf' ? 'paged' : 'scroll',
+        page: 1,
+        scrollRatio: 0,
+        cfi: null,
+        fontPct: 100,
+        fontFamily: 'system',
+        zoom: 1,
+        highlights: [],
+        essence: [],
+        hasFile: true,
+        source: 'zlibrary',
+      }
+      shared.books = [book, ...(shared.books || [])]
+      writeSharedState(shared)
+      const info = { id, title, name, kind, addedAt: now }
+      recentZlibImports.push(info)
+      while (recentZlibImports.length > 20) recentZlibImports.shift()
+      return info
+    } catch { return null }
+  }
+
+  function scanZlibDownloads(isBaseline = false) {
+    const { downloadsPath } = resolveZlibConfig()
+    if (!downloadsPath || !existsSync(downloadsPath)) return
+    let entries = []
+    try { entries = readdirSync(downloadsPath, { withFileTypes: true }) } catch { return }
+    for (const ent of entries) {
+      if (!ent.isFile()) continue
+      const ext = extname(ent.name).toLowerCase()
+      if (!ZLIB_EXTS.has(ext)) continue
+      const full = join(downloadsPath, ent.name)
+      let st
+      try { st = statSync(full) } catch { continue }
+      if (isBaseline) {
+        zlibKnownFiles.set(full, st.size)
+        continue
+      }
+      if (zlibKnownFiles.has(full)) continue
+      const prevSize = zlibSizeStable.get(full)
+      if (prevSize === undefined || prevSize !== st.size || st.size === 0) {
+        zlibSizeStable.set(full, st.size)
+        continue
+      }
+      zlibKnownFiles.set(full, st.size)
+      zlibSizeStable.delete(full)
+      importZlibFileToShared(full)
+    }
+    // Also check Z-Library downloads.json for completed items outside baseline
+    try {
+      const dlJson = join(ZLIB_APPDATA, 'downloads.json')
+      if (existsSync(dlJson)) {
+        const parsed = JSON.parse(readFileSync(dlJson, 'utf8'))
+        for (const item of (parsed && Array.isArray(parsed.downloads) ? parsed.downloads : [])) {
+          if (item && item.status === 'completed' && item.downloadPath) {
+            const p = item.downloadPath.replace(/\//g, '\\')
+            if (isBaseline) {
+              if (existsSync(p)) {
+                try { zlibKnownFiles.set(p, statSync(p).size) } catch {}
+              }
+            } else if (!zlibKnownFiles.has(p) && existsSync(p)) {
+              const sz = statSync(p).size
+              if (sz > 0) {
+                zlibKnownFiles.set(p, sz)
+                importZlibFileToShared(p)
+              }
+            }
+          }
+        }
+      }
+    } catch {}
+  }
+
+  function startZlibWatcher() {
+    if (!zlibWatcherTimer) {
+      scanZlibDownloads(true)
+    }
+    zlibWatchUntil = Date.now() + 15 * 60 * 1000
+    if (!zlibWatcherTimer) {
+      zlibWatcherTimer = setInterval(() => {
+        if (Date.now() > zlibWatchUntil) {
+          clearInterval(zlibWatcherTimer)
+          zlibWatcherTimer = null
+          return
+        }
+        scanZlibDownloads(false)
+      }, 2500)
+      if (typeof zlibWatcherTimer.unref === 'function') zlibWatcherTimer.unref()
+    }
+  }
+
+  function launchZlibApp() {
+    const cfg = resolveZlibConfig()
+    if (!cfg.exePath) return { ok: false, error: '未找到 Z-Library 桌面端可执行文件', ...cfg }
+    startZlibWatcher()
+    const child = spawn(cfg.exePath, [], { detached: true, stdio: 'ignore', windowsHide: false })
+    child.unref()
+    return { ok: true, exePath: cfg.exePath, downloadsPath: cfg.downloadsPath, watching: true }
   }
   function readSharedState() {
     try {
