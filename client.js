@@ -879,7 +879,7 @@ window.__ModuleLoader__.load({
 
 /* viewer */
 .drw-viewer{box-sizing:border-box;position:relative;display:flex;flex-direction:column;height:100%;min-height:0;container-type:inline-size;background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font-size:13px}
-.drw-toolbar{flex:none;position:relative;z-index:2;user-select:none;-webkit-user-select:none;min-height:44px;box-sizing:border-box;display:flex;align-items:center;gap:5px;row-gap:4px;padding:6px 14px;background:color-mix(in srgb,var(--dsw-alias-bg-base) 86%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:.5px solid var(--dsw-alias-border-l1);flex-wrap:nowrap;overflow:hidden}
+.drw-toolbar{flex:none;position:relative;z-index:12;user-select:none;-webkit-user-select:none;min-height:44px;box-sizing:border-box;display:flex;align-items:center;gap:5px;row-gap:4px;padding:6px 14px;background:color-mix(in srgb,var(--dsw-alias-bg-base) 86%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border-bottom:.5px solid var(--dsw-alias-border-l1);flex-wrap:nowrap;overflow:visible}
 .drw-toolbar-name{flex:1 1 110px;min-width:72px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-size:12.5px;font-weight:500;margin-right:4px}
 @container (max-width:920px){.drw-toolbar>.drw-status{display:none}}
 @container (max-width:680px){.drw-toolbar{flex-wrap:wrap}}
@@ -4022,10 +4022,6 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
         if (book.kind === 'pdf') {
           const p = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
           return `跳至 第 ${p} / ${total} 页`;
-        }
-        if (book.kind === 'epub') {
-          const c = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
-          return `跳至 第 ${c} / ${total} 章`;
         }
         return `跳至 ${Math.round(ratio * 100)}%`;
       };

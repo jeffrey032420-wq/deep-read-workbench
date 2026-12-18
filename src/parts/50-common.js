@@ -349,10 +349,6 @@
           const p = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
           return `跳至 第 ${p} / ${total} 页`;
         }
-        if (book.kind === 'epub') {
-          const c = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
-          return `跳至 第 ${c} / ${total} 章`;
-        }
         return `跳至 ${Math.round(ratio * 100)}%`;
       };
 
