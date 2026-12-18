@@ -323,6 +323,100 @@
       ]);
     }
 
+    function ReadingProgressBar(props) {
+      const { book } = props;
+      const trackRef = useRef(null);
+      const [dragRatio, setDragRatio] = useState(null);
+      if (!book || book.kind === 'sheet' || book.kind === 'table') return null;
+
+      const total = Math.max(1, book.totalChapters || 1);
+      const currentRatio = book.kind === 'pdf'
+        ? clamp(((book.page || 1) - 1) / Math.max(1, total - 1), 0, 1)
+        : book.kind === 'epub'
+          ? (total > 1 ? clamp((book.currentChapterIndex || 0) / (total - 1), 0, 1) : clamp((book.percent || 0) / 100, 0, 1))
+          : clamp((book.percent || 0) / 100, 0, 1);
+      const displayRatio = dragRatio !== null ? dragRatio : (book.percent !== undefined ? clamp(book.percent / 100, 0, 1) : currentRatio);
+      const pct = Math.round(displayRatio * 100);
+
+      const whereText = (() => {
+        if (book.kind === 'pdf') return `第 ${book.page || 1} / ${total} 页`;
+        if (book.kind === 'epub') {
+          const cur = Math.min(total, (book.currentChapterIndex || 0) + 1);
+          const title = book.chapterTitle ? ` · ${book.chapterTitle}` : '';
+          return `第 ${cur} / ${total} 章${title}`;
+        }
+        return book.title || book.name || '阅读进度';
+      })();
+
+      const previewLabel = (ratio) => {
+        if (book.kind === 'pdf') {
+          const p = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
+          return `跳至 第 ${p} / ${total} 页`;
+        }
+        if (book.kind === 'epub') {
+          const c = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
+          return `跳至 第 ${c} / ${total} 章`;
+        }
+        return `跳至 ${Math.round(ratio * 100)}%`;
+      };
+
+      const ratioFromClientX = (clientX) => {
+        const el = trackRef.current;
+        if (!el) return 0;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0) return 0;
+        return clamp((clientX - rect.left) / rect.width, 0, 1);
+      };
+
+      const onPointerDown = (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const initial = ratioFromClientX(event.clientX);
+        setDragRatio(initial);
+        const onMove = (moveEvent) => setDragRatio(ratioFromClientX(moveEvent.clientX));
+        const onUp = (upEvent) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          const finalRatio = ratioFromClientX(upEvent.clientX);
+          setDragRatio(null);
+          const ctrl = runtime.controllers.get(book.id);
+          if (ctrl && typeof ctrl.seek === 'function') ctrl.seek(finalRatio);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      };
+
+      return h('div', { className: 'drw-reader-progress', role: 'group', 'aria-label': '阅读进度条' }, [
+        h('span', { key: 'w', className: 'drw-rprog-where', title: whereText }, whereText),
+        h('div', {
+          key: 't',
+          ref: trackRef,
+          className: 'drw-rprog-track-wrap' + (dragRatio !== null ? ' is-dragging' : ''),
+          role: 'slider',
+          tabIndex: 0,
+          'aria-label': '拖动调整阅读进度',
+          'aria-valuemin': 0,
+          'aria-valuemax': 100,
+          'aria-valuenow': pct,
+          onPointerDown,
+          onKeyDown: (event) => {
+            const step = book.kind === 'text' ? 0.05 : (1 / Math.max(1, total - 1));
+            const ctrl = runtime.controllers.get(book.id);
+            if (!ctrl || typeof ctrl.seek !== 'function') return;
+            if (event.key === 'ArrowRight') { event.preventDefault(); ctrl.seek(clamp(currentRatio + step, 0, 1)); }
+            else if (event.key === 'ArrowLeft') { event.preventDefault(); ctrl.seek(clamp(currentRatio - step, 0, 1)); }
+          },
+        }, [
+          dragRatio !== null && h('span', { key: 'tip', className: 'drw-rprog-tip', style: { left: pct + '%' } }, previewLabel(dragRatio)),
+          h('div', { key: 'bar', className: 'drw-rprog-track' }, [
+            h('div', { key: 'fill', className: 'drw-rprog-fill', style: { width: pct + '%' } }),
+          ]),
+          h('span', { key: 'thumb', className: 'drw-rprog-thumb', style: { left: pct + '%' } }),
+        ]),
+        h('span', { key: 'p', className: 'drw-rprog-pct' }, pct + '%'),
+      ]);
+    }
+
     function ViewerFrame(props) {
       const { book, state, ready, actions, settings, children, below, overlay, notePanel, loadingKey, scrollClass, scrollProps, status } = props;
       const skin = useSkin();
@@ -382,6 +476,7 @@
           }),
           book && railOpen ? h(NotesRail, { key: 'rail', book, onClose: () => setRailOpen(false) }) : null,
         ]),
+        state.phase === 'ready' && ready && book ? h(ReadingProgressBar, { key: 'rprog', book }) : null,
         h('button', {
           key: 'exit-immersive', type: 'button', className: 'drw-immersive-exit',
           title: tr('immersive.exit'), onClick: exitImmersive,
@@ -504,6 +599,12 @@
             return highlight;
           },
           jumpTo() {},
+          seek(ratio) {
+            const node = scrollRef.current;
+            if (!node) return;
+            const max = Math.max(0, node.scrollHeight - node.clientHeight);
+            node.scrollTop = clamp(ratio, 0, 1) * max;
+          },
           openEditor(highlight) { if (runtime.overlay) runtime.overlay.openEditor(book, highlight); },
         };
         runtime.controllers.set(book.id, controller);

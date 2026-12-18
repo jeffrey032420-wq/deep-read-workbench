@@ -1634,6 +1634,17 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
 .drw-q-textarea{width:100%;box-sizing:border-box;padding:8px 10px;border-radius:8px;border:1px solid var(--dsw-alias-border-l2);background:var(--dsw-alias-bg-base);color:var(--dsw-alias-label-primary);font:inherit;font-size:12.5px;line-height:1.5;resize:vertical;outline:none}
 .drw-q-textarea:focus{border-color:var(--dsw-alias-brand-primary)}
 .drw-q-reflect-acts{display:flex;align-items:center;gap:8px}
+.drw-reader-progress{flex:none;display:flex;align-items:center;gap:10px;height:34px;padding:0 14px;border-top:.5px solid var(--dsw-alias-border-l1);background:color-mix(in srgb,var(--dsw-alias-bg-base) 88%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--dsw-alias-label-secondary);font-size:11.5px;font-variant-numeric:tabular-nums;user-select:none;-webkit-user-select:none}
+.drw-rprog-where{flex:none;max-width:42%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dsw-alias-label-primary);font-weight:500}
+.drw-rprog-track-wrap{position:relative;flex:1;min-width:80px;height:20px;display:flex;align-items:center;cursor:pointer;touch-action:none}
+.drw-rprog-track{position:relative;width:100%;height:5px;border-radius:999px;background:color-mix(in srgb,var(--dsw-alias-label-primary) 12%,transparent);transition:height .12s ease}
+.drw-rprog-track-wrap:hover .drw-rprog-track,.drw-rprog-track-wrap.is-dragging .drw-rprog-track{height:7px}
+.drw-rprog-fill{position:absolute;left:0;top:0;bottom:0;border-radius:999px;background:var(--dsw-alias-brand-primary);transition:width .12s ease}
+.drw-rprog-track-wrap.is-dragging .drw-rprog-fill{transition:none}
+.drw-rprog-thumb{position:absolute;top:50%;width:12px;height:12px;border-radius:50%;background:var(--dsw-alias-brand-primary);border:2px solid var(--dsw-alias-bg-base);box-shadow:0 1px 4px rgba(0,0,0,.28);transform:translate(-50%,-50%) scale(.85);opacity:0;transition:opacity .12s ease,transform .12s ease;pointer-events:none}
+.drw-rprog-track-wrap:hover .drw-rprog-thumb,.drw-rprog-track-wrap.is-dragging .drw-rprog-thumb{opacity:1;transform:translate(-50%,-50%) scale(1)}
+.drw-rprog-tip{position:absolute;bottom:24px;transform:translateX(-50%);padding:3px 8px;border-radius:6px;background:var(--dsw-alias-bg-overlay,#14171f);border:.5px solid var(--dsw-alias-border-l2);color:var(--dsw-alias-label-primary);font-size:11px;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,.22);pointer-events:none;z-index:12}
+.drw-rprog-pct{flex:none;min-width:30px;text-align:right;color:var(--dsw-alias-label-secondary);font-size:11px}
 .drw-graph-hint{font-size:11px;color:var(--dsw-alias-label-secondary);padding:0 2px}
 `;
 
@@ -3986,6 +3997,100 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
       ]);
     }
 
+    function ReadingProgressBar(props) {
+      const { book } = props;
+      const trackRef = useRef(null);
+      const [dragRatio, setDragRatio] = useState(null);
+      if (!book || book.kind === 'sheet' || book.kind === 'table') return null;
+
+      const total = Math.max(1, book.totalChapters || 1);
+      const currentRatio = book.kind === 'pdf'
+        ? clamp(((book.page || 1) - 1) / Math.max(1, total - 1), 0, 1)
+        : book.kind === 'epub'
+          ? (total > 1 ? clamp((book.currentChapterIndex || 0) / (total - 1), 0, 1) : clamp((book.percent || 0) / 100, 0, 1))
+          : clamp((book.percent || 0) / 100, 0, 1);
+      const displayRatio = dragRatio !== null ? dragRatio : (book.percent !== undefined ? clamp(book.percent / 100, 0, 1) : currentRatio);
+      const pct = Math.round(displayRatio * 100);
+
+      const whereText = (() => {
+        if (book.kind === 'pdf') return `第 ${book.page || 1} / ${total} 页`;
+        if (book.kind === 'epub') {
+          const cur = Math.min(total, (book.currentChapterIndex || 0) + 1);
+          const title = book.chapterTitle ? ` · ${book.chapterTitle}` : '';
+          return `第 ${cur} / ${total} 章${title}`;
+        }
+        return book.title || book.name || '阅读进度';
+      })();
+
+      const previewLabel = (ratio) => {
+        if (book.kind === 'pdf') {
+          const p = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
+          return `跳至 第 ${p} / ${total} 页`;
+        }
+        if (book.kind === 'epub') {
+          const c = clamp(Math.round(1 + ratio * Math.max(0, total - 1)), 1, total);
+          return `跳至 第 ${c} / ${total} 章`;
+        }
+        return `跳至 ${Math.round(ratio * 100)}%`;
+      };
+
+      const ratioFromClientX = (clientX) => {
+        const el = trackRef.current;
+        if (!el) return 0;
+        const rect = el.getBoundingClientRect();
+        if (rect.width <= 0) return 0;
+        return clamp((clientX - rect.left) / rect.width, 0, 1);
+      };
+
+      const onPointerDown = (event) => {
+        if (event.button !== 0) return;
+        event.preventDefault();
+        const initial = ratioFromClientX(event.clientX);
+        setDragRatio(initial);
+        const onMove = (moveEvent) => setDragRatio(ratioFromClientX(moveEvent.clientX));
+        const onUp = (upEvent) => {
+          window.removeEventListener('pointermove', onMove);
+          window.removeEventListener('pointerup', onUp);
+          const finalRatio = ratioFromClientX(upEvent.clientX);
+          setDragRatio(null);
+          const ctrl = runtime.controllers.get(book.id);
+          if (ctrl && typeof ctrl.seek === 'function') ctrl.seek(finalRatio);
+        };
+        window.addEventListener('pointermove', onMove);
+        window.addEventListener('pointerup', onUp);
+      };
+
+      return h('div', { className: 'drw-reader-progress', role: 'group', 'aria-label': '阅读进度条' }, [
+        h('span', { key: 'w', className: 'drw-rprog-where', title: whereText }, whereText),
+        h('div', {
+          key: 't',
+          ref: trackRef,
+          className: 'drw-rprog-track-wrap' + (dragRatio !== null ? ' is-dragging' : ''),
+          role: 'slider',
+          tabIndex: 0,
+          'aria-label': '拖动调整阅读进度',
+          'aria-valuemin': 0,
+          'aria-valuemax': 100,
+          'aria-valuenow': pct,
+          onPointerDown,
+          onKeyDown: (event) => {
+            const step = book.kind === 'text' ? 0.05 : (1 / Math.max(1, total - 1));
+            const ctrl = runtime.controllers.get(book.id);
+            if (!ctrl || typeof ctrl.seek !== 'function') return;
+            if (event.key === 'ArrowRight') { event.preventDefault(); ctrl.seek(clamp(currentRatio + step, 0, 1)); }
+            else if (event.key === 'ArrowLeft') { event.preventDefault(); ctrl.seek(clamp(currentRatio - step, 0, 1)); }
+          },
+        }, [
+          dragRatio !== null && h('span', { key: 'tip', className: 'drw-rprog-tip', style: { left: pct + '%' } }, previewLabel(dragRatio)),
+          h('div', { key: 'bar', className: 'drw-rprog-track' }, [
+            h('div', { key: 'fill', className: 'drw-rprog-fill', style: { width: pct + '%' } }),
+          ]),
+          h('span', { key: 'thumb', className: 'drw-rprog-thumb', style: { left: pct + '%' } }),
+        ]),
+        h('span', { key: 'p', className: 'drw-rprog-pct' }, pct + '%'),
+      ]);
+    }
+
     function ViewerFrame(props) {
       const { book, state, ready, actions, settings, children, below, overlay, notePanel, loadingKey, scrollClass, scrollProps, status } = props;
       const skin = useSkin();
@@ -4045,6 +4150,7 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           }),
           book && railOpen ? h(NotesRail, { key: 'rail', book, onClose: () => setRailOpen(false) }) : null,
         ]),
+        state.phase === 'ready' && ready && book ? h(ReadingProgressBar, { key: 'rprog', book }) : null,
         h('button', {
           key: 'exit-immersive', type: 'button', className: 'drw-immersive-exit',
           title: tr('immersive.exit'), onClick: exitImmersive,
@@ -4167,6 +4273,12 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
             return highlight;
           },
           jumpTo() {},
+          seek(ratio) {
+            const node = scrollRef.current;
+            if (!node) return;
+            const max = Math.max(0, node.scrollHeight - node.clientHeight);
+            node.scrollTop = clamp(ratio, 0, 1) * max;
+          },
           openEditor(highlight) { if (runtime.overlay) runtime.overlay.openEditor(book, highlight); },
         };
         runtime.controllers.set(book.id, controller);
@@ -4642,6 +4754,10 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
             goPage(highlight.page || 1);
             setFlashId(highlight.id);
             setTimeout(() => setFlashId(null), 1300);
+          },
+          seek(ratio) {
+            const targetPage = clamp(Math.round(1 + clamp(ratio, 0, 1) * Math.max(0, totalPages - 1)), 1, totalPages);
+            goPage(targetPage);
           },
           openEditor(highlight) {
             if (runtime.overlay) runtime.overlay.openEditor(bookRef.current, highlight);
@@ -5447,6 +5563,12 @@ body:has(.drw-full-shelf) #root>div>div:not(:has(.drw-full-shelf)),body:has(.drw
           },
           jumpTo(highlight) {
             if (highlight.cfi && stageApiRef.current) stageApiRef.current.display(highlight.cfi);
+          },
+          seek(ratio) {
+            const total = totalChaptersRef.current || 1;
+            const targetIndex = clamp(Math.round(clamp(ratio, 0, 1) * Math.max(0, total - 1)), 0, Math.max(0, total - 1));
+            const item = data && data.book && data.book.spine && data.book.spine.get(targetIndex);
+            if (item && stageApiRef.current) stageApiRef.current.display(item.href);
           },
           openEditor(highlight) {
             if (runtime.overlay) runtime.overlay.openEditor(bookRef.current, highlight);

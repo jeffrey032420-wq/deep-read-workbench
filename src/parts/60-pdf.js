@@ -396,6 +396,10 @@
             setFlashId(highlight.id);
             setTimeout(() => setFlashId(null), 1300);
           },
+          seek(ratio) {
+            const targetPage = clamp(Math.round(1 + clamp(ratio, 0, 1) * Math.max(0, totalPages - 1)), 1, totalPages);
+            goPage(targetPage);
+          },
           openEditor(highlight) {
             if (runtime.overlay) runtime.overlay.openEditor(bookRef.current, highlight);
           },

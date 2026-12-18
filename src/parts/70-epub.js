@@ -674,6 +674,12 @@
           jumpTo(highlight) {
             if (highlight.cfi && stageApiRef.current) stageApiRef.current.display(highlight.cfi);
           },
+          seek(ratio) {
+            const total = totalChaptersRef.current || 1;
+            const targetIndex = clamp(Math.round(clamp(ratio, 0, 1) * Math.max(0, total - 1)), 0, Math.max(0, total - 1));
+            const item = data && data.book && data.book.spine && data.book.spine.get(targetIndex);
+            if (item && stageApiRef.current) stageApiRef.current.display(item.href);
+          },
           openEditor(highlight) {
             if (runtime.overlay) runtime.overlay.openEditor(bookRef.current, highlight);
           },
