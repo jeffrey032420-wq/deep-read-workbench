@@ -339,13 +339,9 @@
       const pct = Math.round(displayRatio * 100);
 
       const whereText = (() => {
-        if (book.kind === 'pdf') return `第 ${book.page || 1} / ${total} 页`;
-        if (book.kind === 'epub') {
-          const cur = Math.min(total, (book.currentChapterIndex || 0) + 1);
-          const title = book.chapterTitle ? ` · ${book.chapterTitle}` : '';
-          return `第 ${cur} / ${total} 章${title}`;
-        }
-        return book.title || book.name || '阅读进度';
+        if (book.kind === 'pdf') return `${book.page || 1}/${total} 页`;
+        if (book.kind === 'epub') return book.chapterTitle || `第 ${Math.min(total, (book.currentChapterIndex || 0) + 1)} 章`;
+        return '';
       })();
 
       const previewLabel = (ratio) => {
@@ -387,7 +383,7 @@
       };
 
       return h('div', { className: 'drw-reader-progress', role: 'group', 'aria-label': '阅读进度条' }, [
-        h('span', { key: 'w', className: 'drw-rprog-where', title: whereText }, whereText),
+        whereText && h('span', { key: 'w', className: 'drw-rprog-where', title: whereText }, whereText),
         h('div', {
           key: 't',
           ref: trackRef,
@@ -443,7 +439,9 @@
         h('div', { key: 'bar', className: 'drw-toolbar' }, [
           h(IconButton, { key: 'back', label: tr('viewer.backToShelf'), onClick: () => openShelf('read') }, h(Icon, { name: 'arrowLeft' })),
           h('span', { key: 'n', className: 'drw-toolbar-name', title: book ? book.name : '' }, book ? book.title || book.name : ''),
-          (status || (book && book.percent !== undefined)) && h('span', { key: 'st', className: 'drw-status' }, status || (book.percent + '%')),
+          (state.phase === 'ready' && ready && book && book.kind !== 'sheet' && book.kind !== 'table')
+            ? h(ReadingProgressBar, { key: 'rprog', book })
+            : ((status || (book && book.percent !== undefined)) && h('span', { key: 'st', className: 'drw-status' }, status || (book.percent + '%'))),
           h('span', { key: 'grow', style: { flex: '1 1 0' } }),
           h(LaneSwitcher, { key: 'lanes', compact: true }),
           h('span', { key: 'sep1', className: 'drw-toolbar-sep' }),
@@ -476,7 +474,6 @@
           }),
           book && railOpen ? h(NotesRail, { key: 'rail', book, onClose: () => setRailOpen(false) }) : null,
         ]),
-        state.phase === 'ready' && ready && book ? h(ReadingProgressBar, { key: 'rprog', book }) : null,
         h('button', {
           key: 'exit-immersive', type: 'button', className: 'drw-immersive-exit',
           title: tr('immersive.exit'), onClick: exitImmersive,

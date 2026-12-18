@@ -351,7 +351,7 @@
         rendition.on('relocated', (location) => {
           clearTimeout(timer);
           const start = (location && location.start) || {};
-          lastRef.current = { index: start.index || 0, href: start.href || '', cfi: start.cfi || '' };
+          lastRef.current = { index: start.index || 0, href: start.href || '', cfi: start.cfi || '', displayed: start.displayed || null };
           callbacks.current.onLocation(lastRef.current);
           apply();
         });
@@ -541,6 +541,7 @@
       const chapterTexts = useRef(new Map());
       const published = useRef(new Set());
       const totalChaptersRef = useRef(book.totalChapters || 1);
+      const spineWeightsRef = useRef(null);
       const [state, data] = useStoredFile(book, `${reloadKey}:${book.mode || 'scroll'}`, async (stored) => {
         try {
           const { ePub } = await loadChunk('./client.epub.js');
@@ -605,18 +606,61 @@
         return found;
       }, [data]);
 
+      const computeEpubPercent = useCallback((index, displayed) => {
+        const total = totalChaptersRef.current || 1;
+        const weights = spineWeightsRef.current;
+        if (Array.isArray(weights) && weights.length === total) {
+          let sum = 0;
+          for (let i = 0; i < weights.length; i += 1) sum += weights[i];
+          if (sum > 0) {
+            let before = 0;
+            for (let i = 0; i < index && i < weights.length; i += 1) before += weights[i];
+            const frac = (displayed && displayed.total > 1) ? clamp((displayed.page - 1) / displayed.total, 0, 1) : 0;
+            return clamp(Math.round(((before + (weights[index] || 0) * frac) / sum) * 100), 0, 100);
+          }
+        }
+        return clamp(Math.round((index / Math.max(1, total - 1)) * 100), 0, 100);
+      }, []);
+
+      useEffect(() => {
+        if (!data || !data.book || !data.book.spine) return undefined;
+        let cancelled = false;
+        spineWeightsRef.current = null;
+        const total = data.total || data.book.spine.length || 0;
+        if (total <= 0) return undefined;
+        (async () => {
+          const weights = new Array(total).fill(0);
+          for (let i = 0; i < total; i += 1) {
+            if (cancelled) return;
+            let text = chapterTexts.current.get(i);
+            if (text === undefined) {
+              try { text = await epubChapterText(data.book, i); } catch { text = ''; }
+              chapterTexts.current.set(i, text);
+            }
+            weights[i] = Math.max(20, (text || '').length);
+          }
+          if (cancelled) return;
+          spineWeightsRef.current = weights;
+          const loc = lastLocation.current;
+          const pct = computeEpubPercent(loc.index || 0, loc.displayed || null);
+          if (pct !== (bookRef.current && bookRef.current.percent)) {
+            commitProgress(bookRef.current, { percent: pct });
+          }
+        })();
+        return () => { cancelled = true; };
+      }, [data, computeEpubPercent]);
+
       const onLocation = useCallback((location) => {
         const index = Math.max(0, location.index || 0);
-        const total = totalChaptersRef.current || 1;
         const title = chapterTitleFor(location.href) || tr('common.chapter', { n: index + 1 });
-        lastLocation.current = { index, href: location.href, cfi: location.cfi, title };
+        lastLocation.current = { index, href: location.href, cfi: location.cfi, title, displayed: location.displayed || null };
         commitProgress(bookRef.current, {
           currentChapterIndex: index,
           chapterTitle: title,
           cfi: location.cfi || bookRef.current.cfi,
-          percent: Math.round(((index + 1) / total) * 100),
+          percent: computeEpubPercent(index, location.displayed || null),
         });
-      }, [chapterTitleFor]);
+      }, [chapterTitleFor, computeEpubPercent]);
 
       useEffect(() => {
         if (!data || !data.book) return undefined;
@@ -676,7 +720,21 @@
           },
           seek(ratio) {
             const total = totalChaptersRef.current || 1;
-            const targetIndex = clamp(Math.round(clamp(ratio, 0, 1) * Math.max(0, total - 1)), 0, Math.max(0, total - 1));
+            const r = clamp(ratio, 0, 1);
+            let targetIndex = clamp(Math.round(r * Math.max(0, total - 1)), 0, Math.max(0, total - 1));
+            const weights = spineWeightsRef.current;
+            if (Array.isArray(weights) && weights.length === total) {
+              let sum = 0;
+              for (let i = 0; i < weights.length; i += 1) sum += weights[i];
+              if (sum > 0) {
+                const targetChars = r * sum;
+                let acc = 0;
+                for (let i = 0; i < weights.length; i += 1) {
+                  acc += weights[i];
+                  if (acc >= targetChars || i === weights.length - 1) { targetIndex = i; break; }
+                }
+              }
+            }
             const item = data && data.book && data.book.spine && data.book.spine.get(targetIndex);
             if (item && stageApiRef.current) stageApiRef.current.display(item.href);
           },
