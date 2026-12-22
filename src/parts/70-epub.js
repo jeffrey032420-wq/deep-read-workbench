@@ -184,6 +184,13 @@
         };
         const frames = [];
         const applied = [];
+        let readySent = false;
+        const markReady = () => {
+          if (readySent) return;
+          readySent = true;
+          clearTimeout(timer);
+          callbacks.current.onReady();
+        };
         let timer = setTimeout(() => callbacks.current.onFail(), 12000);
         let noteFrame = 0;
         const noteCleanups = [];
@@ -349,7 +356,7 @@
           });
         });
         rendition.on('relocated', (location) => {
-          clearTimeout(timer);
+          markReady();
           const start = (location && location.start) || {};
           lastRef.current = { index: start.index || 0, href: start.href || '', cfi: start.cfi || '', displayed: start.displayed || null };
           callbacks.current.onLocation(lastRef.current);
@@ -361,7 +368,7 @@
             if (text) callbacks.current.onSelection({ cfi: cfiRange, text, index: lastRef.current.index, href: lastRef.current.href });
           } catch (error) { /* a collapsed selection has nothing to send */ }
         });
-        rendition.on('rendered', () => apply(true));
+        rendition.on('rendered', () => { markReady(); apply(true); });
         const target = initialCfi || initialHref || undefined;
         let displayed = false;
         let displayDone = false;
@@ -397,8 +404,7 @@
           try { rendition.resize(cur.width, cur.height); } catch (error) { /* ignore */ }
           Promise.resolve(rendition.display(target)).then(() => {
             displayDone = true;
-            clearTimeout(timer);
-            callbacks.current.onReady();
+            markReady();
             apply();
             requestAnimationFrame(() => {
               const next = size();
@@ -575,6 +581,14 @@
         chapterTexts.current = new Map();
         published.current = new Set();
       }, [book.id, reloadKey]);
+
+      useEffect(() => {
+        if (!data || !data.book || layoutReady || fallback) return undefined;
+        const guard = setTimeout(() => {
+          parseEpub(data.stored).then(setFallback, () => setLayoutReady(true));
+        }, 12500);
+        return () => clearTimeout(guard);
+      }, [data, layoutReady, fallback]);
 
       useEffect(() => {
         if (!data || !data.book) return;

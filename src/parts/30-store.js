@@ -232,7 +232,18 @@
       },
       async bytes(id) {
         const row = await withStore(FILES, 'readonly', (store) => store.get(id));
-        return row ? row.bytes : undefined;
+        if (row && row.bytes) return row.bytes;
+        try {
+          const res = await fetch(SYNC_BASE + '/file?id=' + encodeURIComponent(id), { cache: 'no-store' });
+          if (res.ok) {
+            const bytes = await res.arrayBuffer();
+            const book = this.get(id);
+            const rec = { id, name: (book && book.name) || 'book', size: bytes.byteLength, addedAt: (book && book.addedAt) || Date.now(), bytes };
+            withStore(FILES, 'readwrite', (store) => store.put(rec)).catch(() => {});
+            return bytes;
+          }
+        } catch {}
+        return undefined;
       },
       async remove(id) {
         this.books = this.books.filter((book) => book.id !== id);
