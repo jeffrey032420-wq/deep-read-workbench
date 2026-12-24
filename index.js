@@ -23,6 +23,8 @@ const OBSIDIAN_VAULT = process.env.DRW_OBSIDIAN_VAULT || (existsSync(DEFAULT_OBS
 const AI_INSIGHTS_FILE = join(SHARED_DIR, 'ai-insights.json')
 const THEMES_FILE = join(SHARED_DIR, 'themes.json')
 const QUESTIONS_FILE = join(SHARED_DIR, 'questions.json')
+const COMPANION_MEMORY_FILE = join(SHARED_DIR, 'companion-memory.md')
+const COMPANION_TRANSCRIPT_FILE = join(SHARED_DIR, 'companion-transcript.md')
 const MAX_CHAPTERS = 600
 const MAX_CHAPTER_CHARS = 60000
 const MAX_CONTEXT_CHARS = 24000
@@ -1849,7 +1851,28 @@ export function apply(ctx) {
       text: (context) => {
         const scope = context && context.scope
         const id = scope && scope.id
-        return (id && ROLE_PROMPTS[roles.get(id)]) || ''
+        const role = id && roles.get(id)
+        if (!role || !ROLE_PROMPTS[role]) return ''
+        if (role === 'tech') return ROLE_PROMPTS[role]
+        const parts = [ROLE_PROMPTS[role]]
+        try {
+          if (existsSync(COMPANION_MEMORY_FILE)) {
+            const mem = readFileSync(COMPANION_MEMORY_FILE, 'utf8').trim()
+            if (mem) parts.push(mem.slice(0, 6000))
+          }
+          if (existsSync(COMPANION_TRANSCRIPT_FILE)) {
+            parts.push(`Full earlier reading transcript path: ${COMPANION_TRANSCRIPT_FILE}`)
+          }
+          const qs = readQuestions().questions || []
+          const openQs = qs.filter((q) => q && q.status !== 'resolved').slice(0, 8)
+          if (openQs.length > 0) {
+            parts.push([
+              '## 读者当前待解的问题本',
+              ...openQs.map((q) => `- [${q.status === 'clues' ? '有线索' : q.status === 'shifted' ? '改变了看法' : '未解决'}] 《${q.bookTitle}》：${q.prompt}`),
+            ].join('\n'))
+          }
+        } catch {}
+        return parts.join('\n\n')
       },
     }), 'deep-read-workbench.lane')
   }
